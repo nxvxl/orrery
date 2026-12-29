@@ -13,17 +13,18 @@ POSTGRES_PASSWORD ?= orrery
 POSTGRES_DB ?= orrery
 POSTGRES_PORT ?= 5432
 
-.PHONY: help setup db-up db-down db-migrate db-rollback api web build test lint clean
+.PHONY: help setup db-up db-down db-migrate db-rollback api web mobile build test lint clean
 
 help: ## List available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(firstword $(MAKEFILE_LIST)) \
 		| awk 'BEGIN { FS = ":.*?## " }; { printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2 }'
 
-setup: ## Create env files and install web dependencies
+setup: ## Create env files and install workspace dependencies
 	@[ -f .env ] || { cp .env.example .env && echo "Created .env"; }
 	@[ -f apps/api/.env ] || { cp apps/api/.env.example apps/api/.env && echo "Created apps/api/.env"; }
 	@[ -f apps/web/.env.local ] || { cp apps/web/.env.example apps/web/.env.local && echo "Created apps/web/.env.local"; }
-	cd apps/web && npm install
+	@[ -f apps/mobile/.env ] || { cp apps/mobile/.env.example apps/mobile/.env && echo "Created apps/mobile/.env"; }
+	npm install
 
 db-up: ## Start local PostgreSQL with Podman or Docker
 	@if $(ENGINE) container inspect $(DB_CONTAINER) >/dev/null 2>&1; then \
@@ -63,20 +64,26 @@ api: db-migrate ## Run the Go API (applies pending migrations first)
 		cd apps/api && go run ./cmd/api
 
 web: ## Run the web app
-	cd apps/web && npm run dev
+	npm run web:dev
+
+mobile: ## Run the Expo mobile dev server
+	npm run start --workspace @orrery/mobile
 
 build: ## Build production artifacts
 	cd apps/api && CGO_ENABLED=0 go build -trimpath -o bin/api ./cmd/api
 	cd apps/api && CGO_ENABLED=0 go build -trimpath -o bin/migrate ./cmd/migrate
-	cd apps/web && npm run build
+	npm run web:build
 
-test: ## Run backend and frontend tests
+test: ## Run backend, shared client, and frontend tests
 	cd apps/api && go test ./...
-	cd apps/web && npm test
+	npm run api-client:test
+	npm run web:test
 
-lint: ## Run Go vet and frontend lint
+lint: ## Run Go vet, shared client typecheck, and frontend lint
 	cd apps/api && go vet ./...
-	cd apps/web && npm run lint
+	npm run api-client:typecheck
+	npm run web:lint
+	npm run mobile:typecheck
 
 clean: ## Remove build artifacts
 	rm -rf apps/api/bin apps/web/dist apps/web/dev-dist

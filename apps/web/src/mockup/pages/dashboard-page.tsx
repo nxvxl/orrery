@@ -438,8 +438,6 @@ function NetWorthDial({ accountsTotal, assetsTotal }: { accountsTotal: number; a
             strokeDashoffset={-(accountsShare * circumference)}
           />
         )}
-        <circle cx="100" cy="30" r="3.5" fill="#F4C95D" />
-        <circle cx="30" cy="100" r="2.5" fill="#9AC7F4" />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="figure text-[1.7rem] leading-none text-assets-bright">

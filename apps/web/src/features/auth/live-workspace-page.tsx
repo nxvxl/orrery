@@ -31,6 +31,10 @@ import {
   type OverviewResponse,
 } from '@/lib/api'
 import { cn } from '@/lib/cn'
+import {
+  DailyFlowPanel,
+  ExpenseCategoryPanel,
+} from '@/features/overview/charts/overview-charts'
 import { useLiveWorkspace } from './live-workspace-context'
 import { useLiveShell } from './live-shell-context'
 import {
@@ -179,6 +183,20 @@ export function LiveWorkspacePage() {
                 onAddExpense={addExpense}
               />
 
+              <DailyFlowPanel
+                flow={overview?.daily_flow ?? []}
+                currency={currency}
+                month={month}
+                loading={overviewQuery.isPending && !overview}
+              />
+
+              <ExpenseCategoryPanel
+                categories={overview?.expense_by_category ?? []}
+                currency={currency}
+                month={month}
+                loading={overviewQuery.isPending && !overview}
+              />
+
               <section
                 aria-labelledby="recent-activity-heading"
                 className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel xl:col-span-7"
@@ -261,12 +279,6 @@ export function LiveWorkspacePage() {
             </div>
           )}
 
-          {!isEmptySpace && (
-            <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] leading-4 text-ink-faint">
-              <CalendarDays className="size-3.5 shrink-0" aria-hidden="true" />
-              Live ledger data from the Orrery API. Amounts use {currency} and sync across your devices.
-            </p>
-          )}
         </>
       )}
     </div>
@@ -400,8 +412,6 @@ function NetWorthDial({ accountsTotal, assetsTotal }: { accountsTotal: number; a
             strokeDashoffset={-(accountsShare * circumference)}
           />
         )}
-        <circle cx="100" cy="30" r="3.5" fill="#F4C95D" />
-        <circle cx="30" cy="100" r="2.5" fill="#9AC7F4" />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="figure text-[1.7rem] leading-none text-assets-bright">
@@ -544,13 +554,15 @@ function MonthPanel({
             </div>
           </div>
 
-          <p className="mt-auto pt-3 text-[0.6875rem] leading-4 text-ink-faint">
-            {savingsRate === null
-              ? 'Needs income this month.'
-              : net < 0
-                ? 'Spending exceeded income this month. Transfers excluded.'
-                : 'Income minus expenses. Transfers excluded.'}
-          </p>
+          {savingsRate === null ? (
+            <p className="mt-auto pt-3 text-[0.6875rem] leading-4 text-ink-faint">
+              Needs income this month.
+            </p>
+          ) : net >= 0 ? (
+            <p className="mt-auto pt-3 text-[0.6875rem] leading-4 text-ink-faint">
+              Income minus expenses. Transfers excluded.
+            </p>
+          ) : null}
         </>
       )}
     </section>

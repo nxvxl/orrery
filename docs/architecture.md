@@ -189,17 +189,70 @@ production build:
 
 ## Mobile (`apps/mobile`)
 
-Reserved until the core API contract is stable. The intended stack is Expo +
-React Native + TypeScript. When it starts:
+See [`docs/MOBILE_PLAN.md`](MOBILE_PLAN.md) for the implementation plan,
+[`apps/mobile/mockup/index.html`](../apps/mobile/mockup/index.html) for the
+interactive UI mockup, and [ADR-0014](ADR/0014-mobile-client-stack-and-shared-client.md)
+for the stack and shared-client decisions.
+
+Scaffolded stack: Expo + React Native + TypeScript (strict), Expo Router, and
+TanStack Query. The current scaffold includes:
+
+- `app/` routes: `(auth)` sign-in/register, `onboarding`, `(tabs)` Overview,
+  Activity (transactions), Accounts, Assets, More; `transaction/new`,
+  `transaction/[id]` detail/edit, `account/new`, `account/[id]` edit,
+  `category/new`, `category/[id]` edit, `categories`, `asset/new`,
+  `asset/[id]` edit, `server-settings`, `space-switcher`, `space/new`,
+  `space/edit`, `space-settings`, `space/members`, `space/invitations`,
+  `inbox`, and `account-settings` routes.
+- `src/session`: session bootstrap via `refreshSession`, SecureStore refresh
+  token storage, in-memory access token, space selection, onboarding completion.
+- `src/theme/tokens.ts`: Private Ledger colors/radii/fonts ported from
+  `DESIGN.md` and `catalog.ts`; Hanken Grotesk and Spectral bundled locally via
+  Expo font packages.
+- `src/lib/api.ts`: mobile-mode `@orrery/api-client` (`X-Client-Type: mobile`,
+  body refresh tokens, SecureStore hooks).
+- `src/server`: configurable backend origin. `EXPO_PUBLIC_API_BASE_URL` (or the
+  dev host) is the build-time default; `ServerProvider` loads/persists an
+  on-device override in SecureStore, applies it with `ApiClient.setBaseUrl`,
+  appends `/api/v1`, and clears local tokens/session when the server changes.
+  The auth screens and More link to the server connection settings with a
+  health check and reset-to-default action.
+- `src/features`: transaction editor (create/edit/delete, field mapping,
+  idempotency, type-aware accounts), account editor (create/edit/archive/
+  delete), category editor (create/rename/archive/delete with reassignment
+  flow), and asset editor (purchases at cost, class picker, optional funding
+  account with debit preview, edit/delete confirmation). Space screens cover
+  create/edit/delete, members/roles/ownership transfer, invitations and inbox;
+  account settings covers display name and password change. `src/components`
+  holds brand mark, headers, pickers, action sheets, glyphs, floating add
+  action, read-only banner, editor guard, paper background, primitives, and
+  net-worth dial. Viewer access hides mutation controls and editors are blocked
+  from create/edit routes; owner-only controls are hidden from editors/viewers.
+  Queries use space-scoped keys and invalidate affected views after mutations.
+
+Rules that remain in force:
 
 - Use the same `/api/v1` contract, username/password authentication, space
-  scoping, and error envelope.
-- Store refresh credentials in OS-protected secure storage, never plain app
-  storage.
-- Extract shared, framework-agnostic types or a generated API client into
-  `packages/` once there is a real second consumer.
-- Keep platform-specific UI inside `apps/mobile`; share only domain logic and
-  contracts.
+  scoping, and error envelope through `@orrery/api-client`.
+- Store refresh credentials in OS-protected secure storage (`expo-secure-store`),
+  never plain app storage; keep access tokens in memory only.
+- Keep platform-specific UI inside `apps/mobile`; share only framework-agnostic
+  contracts/client code in `packages/`.
+- No persisted financial data or offline writes in M7 (ADR-0007). Queries stay
+  in memory and clear on sign-out/session expiry. An offline device banner from
+  `expo-network` appears in headers/auth screens; API failures show explicit
+  retry states.
+- Release configuration: `apps/mobile/eas.json` profiles (development, preview,
+  production), 1024px icon/adaptive/splash assets, and the release checklist in
+  `docs/MOBILE_RELEASE.md`. Maestro smoke flow lives in `apps/mobile/.maestro/`.
+
+## Shared client (`packages/api-client`)
+
+`@orrery/api-client` is exported as TypeScript source through root npm
+workspaces and used by both web and mobile. It owns the endpoint helpers, types,
+`ApiError`, auth-aware fetch, single-flight refresh, and `Idempotency-Key`
+support. `apps/api/openapi.yaml` is the contract; the Go drift test fails CI
+when router operations and the document disagree.
 
 ## Data domains
 

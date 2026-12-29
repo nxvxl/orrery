@@ -1,0 +1,2526 @@
+openapi: 3.1.0
+info:
+  title: Orrery API
+  version: 0.1.0
+  description: |
+    Versioned REST/JSON contract for Orrery. All routes are served under the
+    `/api/v1` base path. Authentication uses opaque bearer access tokens and
+    rotating refresh tokens (ADR-0013). Money is represented as signed 64-bit
+    integer minor units (ADR-0006); calendar dates use `YYYY-MM-DD`, months use
+    `YYYY-MM`, and timestamps are RFC 3339 in UTC.
+
+    Web clients keep the access token in memory and receive the refresh token
+    in an `HttpOnly` `orrery_refresh` cookie scoped to `/api/v1/auth`. Mobile
+    clients send `X-Client-Type: mobile` on register/login/refresh/logout,
+    receive `refresh_token` in the JSON body, and send it in the body for
+    refresh/logout. Mobile clients must store the refresh token in OS-protected
+    secure storage.
+
+    Errors use one envelope: `{ "error": { "code", "message", "details?" } }`.
+    Validation failures return `422` with field-level `details`.
+servers:
+  - url: /api/v1
+    description: Same-origin API base path (local development and production behind one origin)
+security:
+  - bearerAuth: []
+tags:
+  - name: Health
+  - name: Auth
+  - name: Profile
+  - name: Spaces
+  - name: Sharing
+  - name: Accounts
+  - name: Categories
+  - name: Transactions
+  - name: Assets
+  - name: Reports
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Liveness check
+      description: Reports that the process is running. Never touches the database.
+      security: []
+      responses:
+        '200':
+          description: Service is alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /ready:
+    get:
+      tags: [Health]
+      operationId: getReadiness
+      summary: Readiness check
+      description: Pings PostgreSQL with a short timeout; returns 503 when not ready.
+      security: []
+      responses:
+        '200':
+          description: Service and database are ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyResponse'
+        '503':
+          description: A dependency is unavailable or not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadyResponse'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Register a user
+      description: |
+        Creates a user, their default Personal space with seeded categories, and
+        a session. Rate limited to 20 attempts per IP per hour.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XClientType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: User registered and signed in.
+          headers:
+            Set-Cookie:
+              description: Refresh cookie for web clients (not set for mobile clients).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Username is already taken (`username_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in
+      description: |
+        Authenticates with username and password. Unknown usernames and wrong
+        passwords return the identical `401 invalid_credentials` response. Rate
+        limited to 10 failed attempts per normalized username + IP per 15 minutes.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XClientType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              description: Refresh cookie for web clients (not set for mobile clients).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Invalid username or password (`invalid_credentials`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshSession
+      summary: Rotate a refresh session
+      description: |
+        Web clients use the `orrery_refresh` cookie and must send a matching
+        Origin or Referer. Mobile clients send `X-Client-Type: mobile` and the
+        refresh token in the JSON body. Refresh tokens rotate on every use;
+        replaying an already-used token revokes the session family.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XClientType'
+      requestBody:
+        required: false
+        description: Required for mobile clients; omitted by cookie-based web clients.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: New access token and rotated refresh token.
+          headers:
+            Set-Cookie:
+              description: Rotated refresh cookie for web clients.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Cookie refresh failed the Origin/Referer check (`csrf_failed`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Sign out
+      description: |
+        Revokes the current refresh session (or the bearer session when no
+        refresh token is present). Idempotently returns 204.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/XClientType'
+      requestBody:
+        required: false
+        description: Optional mobile refresh token body; web clients use the refresh cookie.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: Cookie logout failed the Origin/Referer check (`csrf_failed`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /me:
+    get:
+      tags: [Profile]
+      operationId: getMe
+      summary: Get the current profile
+      responses:
+        '200':
+          description: Authenticated user profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Profile]
+      operationId: updateMe
+      summary: Update display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /me/password:
+    post:
+      tags: [Profile]
+      operationId: changePassword
+      summary: Change password
+      description: |
+        Verifies the current password, replaces the password hash, revokes all
+        sessions for the user, and clears the refresh cookie. Rate limited to 5
+        failed attempts per user + IP per 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Unauthenticated or incorrect current password (`invalid_credentials`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces:
+    get:
+      tags: [Spaces]
+      operationId: listSpaces
+      summary: List spaces the caller belongs to
+      responses:
+        '200':
+          description: Member-scoped space list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaceListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Spaces]
+      operationId: createSpace
+      summary: Create an additional space
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSpaceRequest'
+      responses:
+        '201':
+          description: Space created and onboarding complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Spaces]
+      operationId: getSpace
+      summary: Get a space
+      responses:
+        '200':
+          description: Space as seen by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Spaces]
+      operationId: updateSpace
+      summary: Update space settings
+      description: |
+        Owner only. Completing onboarding sets base currency and timezone. Base
+        currency is locked once any account or asset exists
+        (`409 base_currency_locked`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSpaceRequest'
+      responses:
+        '200':
+          description: Updated space.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Spaces]
+      operationId: deleteSpace
+      summary: Delete a space
+      description: Owner only. Atomically removes the space and all nested data for every member.
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/members:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Sharing]
+      operationId: listMembers
+      summary: List space members
+      responses:
+        '200':
+          description: Members with roles and join timestamps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/members/me:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    delete:
+      tags: [Sharing]
+      operationId: leaveSpace
+      summary: Leave a space
+      description: Editors and viewers only; the owner must transfer ownership first (`owner_must_transfer`).
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/UserId'
+    patch:
+      tags: [Sharing]
+      operationId: updateMemberRole
+      summary: Change a member role
+      description: Owner only. Changes an editor to viewer or a viewer to editor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemberRoleRequest'
+      responses:
+        '200':
+          description: Updated member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Sharing]
+      operationId: removeMember
+      summary: Remove a member
+      description: Owner only. Revokes access immediately; the owner cannot be removed.
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Sharing]
+      operationId: listSpaceInvitations
+      summary: List pending invitations for a space
+      responses:
+        '200':
+          description: Pending invitations visible to the owner.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Sharing]
+      operationId: createInvitation
+      summary: Invite a user by username
+      description: Owner only. Invitations expire after 7 days and grant no access until accepted. Rate limited to 30 per owner per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitationRequest'
+      responses:
+        '201':
+          description: Pending invitation created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/invitations/{invitationId}:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/InvitationId'
+    delete:
+      tags: [Sharing]
+      operationId: revokeInvitation
+      summary: Revoke a pending invitation
+      description: Owner only.
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/ownership/transfer:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    post:
+      tags: [Sharing]
+      operationId: transferOwnership
+      summary: Transfer space ownership
+      description: Owner only. Target must be an existing editor; previous owner becomes editor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
+      responses:
+        '200':
+          description: Ownership transferred.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /invitations:
+    get:
+      tags: [Sharing]
+      operationId: listInbox
+      summary: List the caller's pending invitations
+      responses:
+        '200':
+          description: Pending, non-expired invitations addressed to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /invitations/{invitationId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/InvitationId'
+    post:
+      tags: [Sharing]
+      operationId: acceptInvitation
+      summary: Accept an invitation
+      responses:
+        '200':
+          description: Membership created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /invitations/{invitationId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/InvitationId'
+    post:
+      tags: [Sharing]
+      operationId: declineInvitation
+      summary: Decline an invitation
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/accounts:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Accounts]
+      operationId: listAccounts
+      summary: List accounts with derived balances
+      parameters:
+        - $ref: '#/components/parameters/IncludeArchivedAccounts'
+      responses:
+        '200':
+          description: Accounts and space-wide balance total.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Accounts]
+      operationId: createAccount
+      summary: Create an account
+      description: Requires completed onboarding (`409 onboarding_required` otherwise).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccountRequest'
+      responses:
+        '201':
+          description: Account created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/accounts/{accountId}:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      tags: [Accounts]
+      operationId: getAccount
+      summary: Get an account
+      responses:
+        '200':
+          description: Account with derived balance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Accounts]
+      operationId: updateAccount
+      summary: Update an account
+      description: At least one of name, type, or opening_balance_minor is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAccountRequest'
+      responses:
+        '200':
+          description: Updated account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Accounts]
+      operationId: deleteAccount
+      summary: Delete an unused account
+      description: Accounts with any activity cannot be deleted (`409 account_has_activity`); archive instead.
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/accounts/{accountId}/archive:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/AccountId'
+    post:
+      tags: [Accounts]
+      operationId: archiveAccount
+      summary: Archive an account
+      description: Idempotent. Archived accounts remain in totals and net worth.
+      responses:
+        '200':
+          description: Archived account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/accounts/{accountId}/unarchive:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/AccountId'
+    post:
+      tags: [Accounts]
+      operationId: unarchiveAccount
+      summary: Unarchive an account
+      description: Idempotent.
+      responses:
+        '200':
+          description: Unarchived account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/categories:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Categories]
+      operationId: listCategories
+      summary: List categories
+      parameters:
+        - $ref: '#/components/parameters/IncludeArchivedCategories'
+      responses:
+        '200':
+          description: Categories ordered by kind, archived state, and name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Categories]
+      operationId: createCategory
+      summary: Create a custom category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryRequest'
+      responses:
+        '201':
+          description: Category created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/categories/{categoryId}:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/CategoryId'
+    patch:
+      tags: [Categories]
+      operationId: updateCategory
+      summary: Rename a category
+      description: Category kind is immutable; supplying a different kind returns `422`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCategoryRequest'
+      responses:
+        '200':
+          description: Updated category.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Categories]
+      operationId: deleteCategory
+      summary: Delete a custom category
+      description: |
+        Default categories cannot be deleted (`409 category_is_default`). A
+        custom category in use requires `reassign_to_category_id` pointing to an
+        active same-kind category; without it the API returns `409
+        category_in_use`. When supplied, referencing transactions are moved
+        atomically before deletion.
+      parameters:
+        - $ref: '#/components/parameters/ReassignToCategory'
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/categories/{categoryId}/archive:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/CategoryId'
+    post:
+      tags: [Categories]
+      operationId: archiveCategory
+      summary: Archive a category
+      description: Idempotent. Archived categories are hidden from new entries but kept on history.
+      responses:
+        '200':
+          description: Archived category.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/categories/{categoryId}/unarchive:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/CategoryId'
+    post:
+      tags: [Categories]
+      operationId: unarchiveCategory
+      summary: Unarchive a category
+      description: Idempotent.
+      responses:
+        '200':
+          description: Unarchived category.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/transactions:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Transactions]
+      operationId: listTransactions
+      summary: List transactions with filters and cursor pagination
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [income, expense, transfer]
+        - name: account_id
+          in: query
+          description: Matches source or target account.
+          schema:
+            type: string
+            format: uuid
+        - name: category_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          description: Inclusive lower date bound.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Inclusive upper date bound.
+          schema:
+            type: string
+            format: date
+        - name: q
+          in: query
+          description: Case-insensitive substring of the note; trimmed and ignored when empty.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: Opaque next-page cursor from a previous response.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Page of transactions newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Transactions]
+      operationId: createTransaction
+      summary: Create an income, expense, or transfer
+      description: |
+        Atomic money-moving write. Supports an optional `Idempotency-Key`
+        header; equivalent retries within 24 hours replay the original 201
+        response and a different payload returns `409 idempotency_conflict`.
+        Requires completed onboarding.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '201':
+          description: Transaction created (or replayed for an idempotent retry).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/transactions/{transactionId}:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/TransactionId'
+    get:
+      tags: [Transactions]
+      operationId: getTransaction
+      summary: Get a transaction
+      responses:
+        '200':
+          description: Transaction record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Transactions]
+      operationId: updateTransaction
+      summary: Replace a transaction
+      description: Full replace; archived account/category references may be retained only if type and that reference are unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionRequest'
+      responses:
+        '200':
+          description: Updated transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Transactions]
+      operationId: deleteTransaction
+      summary: Delete a transaction
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/assets:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Assets]
+      operationId: listAssets
+      summary: List asset purchases at cost
+      responses:
+        '200':
+          description: Assets ordered by purchase date descending, with total and allocation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Assets]
+      operationId: createAsset
+      summary: Record an asset purchase
+      description: |
+        If `source_account_id` is present, that account is debited atomically;
+        the purchase is not counted as an expense. Requires completed onboarding.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetRequest'
+      responses:
+        '201':
+          description: Asset purchase created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/assets/{assetId}:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+      - $ref: '#/components/parameters/AssetId'
+    get:
+      tags: [Assets]
+      operationId: getAsset
+      summary: Get an asset purchase
+      responses:
+        '200':
+          description: Asset purchase.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Assets]
+      operationId: updateAsset
+      summary: Replace an asset purchase
+      description: Full replace; source account or price changes are applied atomically to account balances.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssetRequest'
+      responses:
+        '200':
+          description: Updated asset purchase.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Asset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Assets]
+      operationId: deleteAsset
+      summary: Delete an asset purchase
+      description: Credits a linked source account by the purchase price atomically.
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /spaces/{spaceId}/overview:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Reports]
+      operationId: getOverview
+      summary: Get the space overview
+      description: Returns a consistent snapshot of the selected month summary, net worth, asset allocation/summaries, five recent transactions, and empty-state flags.
+      parameters:
+        - $ref: '#/components/parameters/Month'
+      responses:
+        '200':
+          description: Space overview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverviewResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Opaque 256-bit access token from login/register/refresh, valid for up to 15 minutes.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: orrery_refresh
+      description: HttpOnly refresh cookie used by web clients, scoped to /api/v1/auth.
+
+  parameters:
+    SpaceId:
+      name: spaceId
+      in: path
+      required: true
+      description: Space UUID.
+      schema:
+        type: string
+        format: uuid
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TransactionId:
+      name: transactionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AssetId:
+      name: assetId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    InvitationId:
+      name: invitationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    XClientType:
+      name: X-Client-Type
+      in: header
+      required: false
+      description: Send `mobile` to receive and send refresh tokens in JSON bodies instead of cookies.
+      schema:
+        type: string
+        enum: [mobile]
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Optional 8–128 visible ASCII characters. Retries within 24 hours with the same key and payload return the original result; a different payload returns `409 idempotency_conflict`.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: '^[!-~]{8,128}$'
+    IncludeArchivedAccounts:
+      name: include_archived
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: true
+    IncludeArchivedCategories:
+      name: include_archived
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+    ReassignToCategory:
+      name: reassign_to_category_id
+      in: query
+      required: false
+      description: Active same-kind replacement category required when deleting a custom category that is in use.
+      schema:
+        type: string
+        format: uuid
+    Month:
+      name: month
+      in: query
+      required: false
+      description: Calendar month in the space timezone. Defaults to the current month; future months and months before 1900-01 return 422.
+      schema:
+        type: string
+        pattern: '^\d{4}-\d{2}$'
+        example: '2026-12'
+
+  responses:
+    BadRequest:
+      description: Malformed JSON (`invalid_json`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: Missing, expired, or invalid credentials (`unauthenticated`).
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: Authenticated member lacks the required role (`forbidden`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: Resource does not exist or the caller is not a member of its space (`not_found`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Conflict:
+      description: Request conflicts with current state (`username_unavailable`, `base_currency_locked`, `onboarding_required`, `account_has_activity`, `category_name_taken`, `category_in_use`, `category_is_default`, `already_member`, `invitation_exists`, `invitation_expired`, `invitation_not_pending`, `cannot_modify_owner`, `owner_must_transfer`, `target_must_be_editor`, `idempotency_conflict`, etc.).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ValidationError:
+      description: Request validation failed (`validation_error`) with field-level `details`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    TooManyRequests:
+      description: Rate limit exceeded (`rate_limited`).
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    PayloadTooLarge:
+      description: Request body exceeds 1 MiB (`payload_too_large`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    UnsupportedMediaType:
+      description: Content-Type is not application/json (`unsupported_media_type`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    InternalError:
+      description: Unexpected server failure (`internal_error`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NoContent:
+      description: Operation succeeded with no response body.
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service, version, time]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        service:
+          type: string
+          example: orrery-api
+        version:
+          type: string
+        time:
+          type: string
+          format: date-time
+    ReadyResponse:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            database: ok
+
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, username, display_name, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{2,29}$'
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SessionResponse:
+      type: object
+      additionalProperties: false
+      required: [user, access_token, token_type, expires_in, refresh_expires_in]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+          description: Access token lifetime in seconds (at most 900).
+        refresh_token:
+          type: string
+          description: "Present only for mobile-mode requests (`X-Client-Type: mobile`)."
+        refresh_expires_in:
+          type: integer
+          description: Remaining refresh session lifetime in seconds.
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 30
+          pattern: '^[a-z][a-z0-9_]{2,29}$'
+          description: Trimmed and lowercased before validation.
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+        display_name:
+          type: string
+          maxLength: 80
+          description: Optional; defaults to the normalized username when omitted or blank.
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        refresh_token:
+          type: string
+          description: Rotating refresh token. Required for mobile body flow; web clients use the refresh cookie.
+    UpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [display_name]
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 128
+
+    SpaceRole:
+      type: string
+      enum: [owner, editor, viewer]
+    Space:
+      type: object
+      additionalProperties: false
+      required: [id, name, base_currency, timezone, onboarding_complete, role, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        base_currency:
+          type: [string, 'null']
+          pattern: '^[A-Z]{3}$'
+        timezone:
+          type: [string, 'null']
+        onboarding_complete:
+          type: boolean
+        role:
+          $ref: '#/components/schemas/SpaceRole'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SpaceListResponse:
+      type: object
+      additionalProperties: false
+      required: [spaces]
+      properties:
+        spaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/Space'
+    CreateSpaceRequest:
+      type: object
+      additionalProperties: false
+      required: [name, base_currency, timezone]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        base_currency:
+          type: string
+          pattern: '^[A-Za-z]{3}$'
+          description: Supported ISO 4217 alphabetic code; normalized to uppercase.
+        timezone:
+          type: string
+          description: Valid IANA timezone identifier.
+    UpdateSpaceRequest:
+      type: object
+      additionalProperties: false
+      description: At least one field must be supplied.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        base_currency:
+          type: string
+          pattern: '^[A-Za-z]{3}$'
+        timezone:
+          type: string
+
+    Member:
+      type: object
+      additionalProperties: false
+      required: [space_id, user_id, username, display_name, role, joined_at]
+      properties:
+        space_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/SpaceRole'
+        joined_at:
+          type: string
+          format: date-time
+    MemberListResponse:
+      type: object
+      additionalProperties: false
+      required: [members]
+      properties:
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+    UpdateMemberRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [editor, viewer]
+    TransferOwnershipRequest:
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+    OwnershipTransfer:
+      type: object
+      additionalProperties: false
+      required: [space_id, owner_user_id, previous_owner_role]
+      properties:
+        space_id:
+          type: string
+          format: uuid
+        owner_user_id:
+          type: string
+          format: uuid
+        previous_owner_role:
+          type: string
+          enum: [editor]
+    Invitation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - space_id
+        - space_name
+        - invitee_user_id
+        - invitee_username
+        - invitee_display_name
+        - inviter_user_id
+        - inviter_username
+        - inviter_display_name
+        - role
+        - status
+        - expires_at
+        - responded_at
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        space_name:
+          type: string
+        invitee_user_id:
+          type: string
+          format: uuid
+        invitee_username:
+          type: string
+        invitee_display_name:
+          type: string
+        inviter_user_id:
+          type: string
+          format: uuid
+        inviter_username:
+          type: string
+        inviter_display_name:
+          type: string
+        role:
+          type: string
+          enum: [editor, viewer]
+        status:
+          type: string
+          enum: [pending, accepted, declined, revoked, expired]
+        expires_at:
+          type: string
+          format: date-time
+        responded_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    InvitationListResponse:
+      type: object
+      additionalProperties: false
+      required: [invitations]
+      properties:
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invitation'
+    CreateInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [username, role]
+      properties:
+        username:
+          type: string
+        role:
+          type: string
+          enum: [editor, viewer]
+
+    AccountType:
+      type: string
+      enum: [cash, bank, ewallet, credit_card, other]
+    Account:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - space_id
+        - name
+        - type
+        - opening_balance_minor
+        - current_balance_minor
+        - archived_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        type:
+          $ref: '#/components/schemas/AccountType'
+        opening_balance_minor:
+          type: integer
+          format: int64
+          minimum: -9000000000000000
+          maximum: 9000000000000000
+        current_balance_minor:
+          type: integer
+          format: int64
+        archived_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AccountListResponse:
+      type: object
+      additionalProperties: false
+      required: [accounts, total_balance_minor]
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Account'
+        total_balance_minor:
+          type: integer
+          format: int64
+    CreateAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [name, type]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        type:
+          $ref: '#/components/schemas/AccountType'
+        opening_balance_minor:
+          type: integer
+          format: int64
+          minimum: -9000000000000000
+          maximum: 9000000000000000
+          default: 0
+    UpdateAccountRequest:
+      type: object
+      additionalProperties: false
+      description: At least one of name, type, or opening_balance_minor is required.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        type:
+          $ref: '#/components/schemas/AccountType'
+        opening_balance_minor:
+          type: integer
+          format: int64
+          minimum: -9000000000000000
+          maximum: 9000000000000000
+
+    CategoryKind:
+      type: string
+      enum: [income, expense]
+    Category:
+      type: object
+      additionalProperties: false
+      required: [id, space_id, name, kind, is_default, archived_at, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        kind:
+          $ref: '#/components/schemas/CategoryKind'
+        is_default:
+          type: boolean
+        archived_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CategoryListResponse:
+      type: object
+      additionalProperties: false
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+    CreateCategoryRequest:
+      type: object
+      additionalProperties: false
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        kind:
+          $ref: '#/components/schemas/CategoryKind'
+    UpdateCategoryRequest:
+      type: object
+      additionalProperties: false
+      description: At least one field must be supplied. Category kind cannot be changed.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        kind:
+          $ref: '#/components/schemas/CategoryKind'
+
+    TransactionType:
+      type: string
+      enum: [income, expense, transfer]
+    Transaction:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - space_id
+        - type
+        - amount_minor
+        - date
+        - note
+        - source_account_id
+        - target_account_id
+        - category_id
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9000000000000000
+        date:
+          type: string
+          format: date
+        note:
+          type: [string, 'null']
+          maxLength: 500
+        source_account_id:
+          type: [string, 'null']
+          format: uuid
+        target_account_id:
+          type: [string, 'null']
+          format: uuid
+        category_id:
+          type: [string, 'null']
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TransactionListResponse:
+      type: object
+      additionalProperties: false
+      required: [transactions, next_cursor]
+      properties:
+        transactions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+        next_cursor:
+          type: [string, 'null']
+    TransactionRequest:
+      type: object
+      additionalProperties: false
+      required: [type, amount_minor, date]
+      properties:
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9000000000000000
+        date:
+          type: string
+          format: date
+          description: Not earlier than 1900-01-01 and not after today in the space timezone.
+        note:
+          type: [string, 'null']
+          maxLength: 500
+        source_account_id:
+          type: [string, 'null']
+          format: uuid
+          description: Required for expense and transfer; must be absent/null for income.
+        target_account_id:
+          type: [string, 'null']
+          format: uuid
+          description: Required for income and transfer; must be absent/null for expense.
+        category_id:
+          type: [string, 'null']
+          format: uuid
+          description: Required for income and expense (matching kind); must be absent/null for transfer.
+
+    AssetClass:
+      type: string
+      enum: [gold, silver, stocks, bonds, property, vehicle, other]
+    AssetAllocation:
+      type: object
+      additionalProperties: false
+      required: [class, value_minor]
+      properties:
+        class:
+          $ref: '#/components/schemas/AssetClass'
+        value_minor:
+          type: integer
+          format: int64
+          minimum: 0
+    Asset:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - space_id
+        - name
+        - class
+        - purchase_price_minor
+        - purchase_date
+        - quantity
+        - unit
+        - source_account_id
+        - note
+        - created_by_user_id
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        space_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        class:
+          $ref: '#/components/schemas/AssetClass'
+        purchase_price_minor:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9000000000000000
+        purchase_date:
+          type: string
+          format: date
+        quantity:
+          type: [string, 'null']
+          description: Decimal string with at most 8 fractional digits.
+          pattern: '^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,8})?$'
+        unit:
+          type: [string, 'null']
+          maxLength: 20
+        source_account_id:
+          type: [string, 'null']
+          format: uuid
+        note:
+          type: [string, 'null']
+          maxLength: 500
+        created_by_user_id:
+          type: [string, 'null']
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AssetListResponse:
+      type: object
+      additionalProperties: false
+      required: [assets, total_value_minor, allocation]
+      properties:
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+        total_value_minor:
+          type: integer
+          format: int64
+        allocation:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetAllocation'
+    AssetSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, class, purchase_price_minor, purchase_date, source_account_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        class:
+          $ref: '#/components/schemas/AssetClass'
+        purchase_price_minor:
+          type: integer
+          format: int64
+        purchase_date:
+          type: string
+          format: date
+        source_account_id:
+          type: [string, 'null']
+          format: uuid
+    AssetRequest:
+      type: object
+      additionalProperties: false
+      required: [name, class, purchase_price_minor, purchase_date]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        class:
+          $ref: '#/components/schemas/AssetClass'
+        purchase_price_minor:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9000000000000000
+        purchase_date:
+          type: string
+          format: date
+          description: Not earlier than 1900-01-01 and not after today in the space timezone.
+        quantity:
+          type: [string, 'null']
+          description: Positive decimal greater than zero with at most 8 fractional digits.
+          pattern: '^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,8})?$'
+        unit:
+          type: [string, 'null']
+          maxLength: 20
+          description: Required when quantity is provided.
+        source_account_id:
+          type: [string, 'null']
+          format: uuid
+          description: Optional funding account; when present it is debited by the purchase price.
+        note:
+          type: [string, 'null']
+          maxLength: 500
+
+    MonthSummary:
+      type: object
+      additionalProperties: false
+      required: [month, income_minor, expenses_minor, net_savings_minor, savings_rate]
+      properties:
+        month:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+        income_minor:
+          type: integer
+          format: int64
+        expenses_minor:
+          type: integer
+          format: int64
+        net_savings_minor:
+          type: integer
+          format: int64
+        savings_rate:
+          type: [number, 'null']
+          description: Percentage rounded to one decimal; null when income is zero.
+    NetWorthSummary:
+      type: object
+      additionalProperties: false
+      required: [total_minor, accounts_total_minor, assets_total_minor]
+      properties:
+        total_minor:
+          type: integer
+          format: int64
+        accounts_total_minor:
+          type: integer
+          format: int64
+        assets_total_minor:
+          type: integer
+          format: int64
+    OverviewResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - space_id
+        - summary
+        - net_worth
+        - daily_flow
+        - expense_by_category
+        - asset_allocation
+        - assets
+        - recent_transactions
+        - has_accounts
+        - has_transactions
+        - has_assets
+      properties:
+        space_id:
+          type: string
+          format: uuid
+        summary:
+          $ref: '#/components/schemas/MonthSummary'
+        net_worth:
+          $ref: '#/components/schemas/NetWorthSummary'
+        daily_flow:
+          type: array
+          description: One zero-filled entry per calendar day of the selected month.
+          items:
+            $ref: '#/components/schemas/DailyFlowEntry'
+        expense_by_category:
+          type: array
+          description: Expense totals for the selected month grouped by category, largest first. Archived categories remain included.
+          items:
+            $ref: '#/components/schemas/ExpenseCategoryTotal'
+        asset_allocation:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetAllocation'
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetSummary'
+        recent_transactions:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/Transaction'
+        has_accounts:
+          type: boolean
+        has_transactions:
+          type: boolean
+        has_assets:
+          type: boolean
+    DailyFlowEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - date
+        - income_minor
+        - expense_minor
+      properties:
+        date:
+          type: string
+          format: date
+        income_minor:
+          type: integer
+          format: int64
+          minimum: 0
+        expense_minor:
+          type: integer
+          format: int64
+          minimum: 0
+    ExpenseCategoryTotal:
+      type: object
+      additionalProperties: false
+      required:
+        - category_id
+        - category_name
+        - amount_minor
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1

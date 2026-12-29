@@ -1,0 +1,25 @@
+{
+  "name": "orrery",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Orrery — personal and shared finance ledger (Go API, React PWA, Expo mobile).",
+  "license": "MIT",
+  "workspaces": [
+    "apps/web",
+    "apps/mobile",
+    "packages/*"
+  ],
+  "scripts": {
+    "api-client:typecheck": "npm run typecheck --workspace @orrery/api-client",
+    "api-client:test": "npm run test --workspace @orrery/api-client",
+    "web:dev": "npm run dev --workspace @orrery/web",
+    "web:build": "npm run build --workspace @orrery/web",
+    "web:lint": "npm run lint --workspace @orrery/web",
+    "web:test": "npm run test --workspace @orrery/web",
+    "mobile:typecheck": "npm run typecheck --workspace @orrery/mobile",
+    "mobile:export:check": "npm run export:check --workspace @orrery/mobile"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

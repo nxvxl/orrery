@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, ChevronDown, Info, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { pluralize } from '@/mockup/format'
 import { CategoryGlyph } from '@/mockup/components/glyphs'
 import { PageHeader } from '@/mockup/components/page-header'
@@ -69,7 +69,6 @@ export function LiveCategoriesPage() {
 
   const editingCategory =
     modal?.mode === 'edit' ? categories.find((category) => category.id === modal.categoryId) : undefined
-  const customCount = categories.filter((category) => !category.is_default).length
 
   async function handleArchive(category: Category) {
     if (!spaceId) return
@@ -129,22 +128,6 @@ export function LiveCategoriesPage() {
           ))}
         </div>
       )}
-
-      <div className="mt-4 flex items-start gap-2.5 rounded-panel border border-line bg-surface px-4 py-3 text-[0.6875rem] leading-4 text-ink-soft shadow-panel">
-        <Info className="mt-px size-3.5 shrink-0 text-neutral-700" aria-hidden="true" />
-        <div className="grid flex-1 grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-3">
-          <p>
-            <span className="font-bold text-ink">Rename</span> keeps linked entries.
-          </p>
-          <p>
-            <span className="font-bold text-ink">Archive</span> keeps history and hides the label from new entries.
-          </p>
-          <p>
-            <span className="font-bold text-ink">Delete</span> is for unused custom labels; used ones need a
-            replacement. {customCount} custom here.
-          </p>
-        </div>
-      </div>
 
       {modal && (
         <LiveCategoryModal

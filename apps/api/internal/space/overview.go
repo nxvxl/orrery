@@ -90,6 +90,64 @@ func (s *Service) Overview(ctx context.Context, callerID, spaceID uuid.UUID, req
 	response.Summary.NetSavingsMinor = response.Summary.IncomeMinor - response.Summary.ExpensesMinor
 	response.Summary.SavingsRate = computeSavingsRate(response.Summary.IncomeMinor, response.Summary.ExpensesMinor)
 
+	dailyRows, err := tx.Query(ctx,
+		`SELECT date::text,
+		        COALESCE(SUM(amount_minor) FILTER (WHERE type = 'income'), 0)::bigint,
+		        COALESCE(SUM(amount_minor) FILTER (WHERE type = 'expense'), 0)::bigint
+		 FROM transactions
+		 WHERE space_id = $1 AND type IN ('income', 'expense')
+		   AND date >= $2::date AND date < $3::date
+		 GROUP BY date
+		 ORDER BY date`,
+		spaceID, rangeStart, rangeEnd,
+	)
+	if err != nil {
+		return OverviewResponse{}, fmt.Errorf("overview daily flow: %w", err)
+	}
+	dailyTotals := make(map[string]DailyFlowEntry)
+	for dailyRows.Next() {
+		var entry DailyFlowEntry
+		if err := dailyRows.Scan(&entry.Date, &entry.IncomeMinor, &entry.ExpenseMinor); err != nil {
+			dailyRows.Close()
+			return OverviewResponse{}, fmt.Errorf("scan overview daily flow: %w", err)
+		}
+		dailyTotals[entry.Date] = entry
+	}
+	if err := dailyRows.Err(); err != nil {
+		dailyRows.Close()
+		return OverviewResponse{}, fmt.Errorf("iterate overview daily flow: %w", err)
+	}
+	dailyRows.Close()
+	response.DailyFlow = buildDailyFlow(monthStart, dailyTotals)
+
+	categoryRows, err := tx.Query(ctx,
+		`SELECT c.id, c.name, SUM(t.amount_minor)::bigint
+		 FROM transactions t
+		 JOIN categories c ON c.space_id = t.space_id AND c.id = t.category_id
+		 WHERE t.space_id = $1 AND t.type = 'expense'
+		   AND t.date >= $2::date AND t.date < $3::date
+		 GROUP BY c.id, c.name
+		 ORDER BY SUM(t.amount_minor) DESC, lower(c.name), c.id`,
+		spaceID, rangeStart, rangeEnd,
+	)
+	if err != nil {
+		return OverviewResponse{}, fmt.Errorf("overview expense by category: %w", err)
+	}
+	response.ExpenseByCategory = make([]ExpenseCategoryTotal, 0)
+	for categoryRows.Next() {
+		var total ExpenseCategoryTotal
+		if err := categoryRows.Scan(&total.CategoryID, &total.CategoryName, &total.AmountMinor); err != nil {
+			categoryRows.Close()
+			return OverviewResponse{}, fmt.Errorf("scan overview expense by category: %w", err)
+		}
+		response.ExpenseByCategory = append(response.ExpenseByCategory, total)
+	}
+	if err := categoryRows.Err(); err != nil {
+		categoryRows.Close()
+		return OverviewResponse{}, fmt.Errorf("iterate overview expense by category: %w", err)
+	}
+	categoryRows.Close()
+
 	if err := tx.QueryRow(ctx,
 		`SELECT COALESCE(SUM(current_balance_minor), 0)::bigint FROM account_balances WHERE space_id = $1`,
 		spaceID,
@@ -175,6 +233,23 @@ func validateOverviewMonth(month, currentMonth string) *validate.FieldError {
 		return &validate.FieldError{Field: "month", Code: "future_month", Message: "month must not be in the future"}
 	}
 	return nil
+}
+
+// buildDailyFlow returns one entry for every calendar day in the month that
+// starts at monthStart, filling days without activity with zeros.
+func buildDailyFlow(monthStart time.Time, byDate map[string]DailyFlowEntry) []DailyFlowEntry {
+	days := monthStart.AddDate(0, 1, -1).Day()
+	flow := make([]DailyFlowEntry, 0, days)
+	for day := 1; day <= days; day++ {
+		date := monthStart.AddDate(0, 0, day-1).Format("2006-01-02")
+		entry := DailyFlowEntry{Date: date}
+		if total, ok := byDate[date]; ok {
+			entry.IncomeMinor = total.IncomeMinor
+			entry.ExpenseMinor = total.ExpenseMinor
+		}
+		flow = append(flow, entry)
+	}
+	return flow
 }
 
 func computeSavingsRate(income, expenses int64) *float64 {

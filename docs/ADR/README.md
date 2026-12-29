@@ -22,6 +22,7 @@ the code and in [architecture.md](../architecture.md).
 | [0011](0011-assets-at-purchase-cost.md) | Track asset purchases at cost in the MVP | Accepted |
 | [0012](0012-golang-migrate-embedded-migrations.md) | Use golang-migrate with embedded SQL migrations | Accepted |
 | [0013](0013-auth-session-transport.md) | Opaque hashed session tokens with web cookie and mobile body flow | Accepted |
+| [0014](0014-mobile-client-stack-and-shared-client.md) | Mobile client stack, shared API client, and release tooling | Accepted |
 
 ## Upcoming decisions
 

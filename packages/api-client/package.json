@@ -1,0 +1,22 @@
+{
+  "name": "@orrery/api-client",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Framework-agnostic Orrery API client, shared by the web PWA and Expo mobile app.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

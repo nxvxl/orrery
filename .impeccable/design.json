@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-28T07:01:04.824Z",
+  "generatedAt": "2026-12-29T02:51:30.391280Z",
   "title": "Design System: Orrery",
   "extensions": {
     "colorMeta": {
@@ -137,81 +137,6 @@
           "#b0b0ae",
           "#cdcdcc",
           "#e5e5e4"
-        ]
-      },
-      "carbon-950": {
-        "role": "primary",
-        "displayName": "Carbon Chrome",
-        "canonical": "#0a0a0a",
-        "tonalRamp": [
-          "#030303",
-          "#060606",
-          "#080808",
-          "#0a0a0a",
-          "#363636",
-          "#6c6c6c",
-          "#a2a2a2",
-          "#cecece"
-        ]
-      },
-      "carbon-900": {
-        "role": "primary",
-        "displayName": "Carbon Field",
-        "canonical": "#171717",
-        "tonalRamp": [
-          "#060606",
-          "#0d0d0d",
-          "#121212",
-          "#171717",
-          "#414141",
-          "#747474",
-          "#a7a7a7",
-          "#d1d1d1"
-        ]
-      },
-      "carbon-800": {
-        "role": "primary",
-        "displayName": "Carbon Raised",
-        "canonical": "#262626",
-        "tonalRamp": [
-          "#0b0b0b",
-          "#151515",
-          "#1e1e1e",
-          "#262626",
-          "#4d4d4d",
-          "#7d7d7d",
-          "#adadad",
-          "#d4d4d4"
-        ]
-      },
-      "carbon-700": {
-        "role": "neutral",
-        "displayName": "Carbon Mid",
-        "canonical": "#404040",
-        "tonalRamp": [
-          "#121212",
-          "#232323",
-          "#323232",
-          "#404040",
-          "#626262",
-          "#8c8c8c",
-          "#b6b6b6",
-          "#d9d9d9"
-        ]
-      },
-      "carbon-600": {
-        "role": "neutral",
-        "displayName": "Carbon Soft",
-        "canonical": "#525252",
-        "tonalRamp": [
-          "#171717",
-          "#2d2d2d",
-          "#404040",
-          "#525252",
-          "#717171",
-          "#979797",
-          "#bdbdbd",
-          "#dcdcdc"
         ]
       },
       "signal": {
@@ -586,7 +511,7 @@
       "refersTo": "button-accent",
       "description": "The single white signal block on carbon chrome, used for the sidebar Add transaction button.",
       "html": "<button class=\"ds-btn-accent\" type=\"button\"><span aria-hidden=\"true\" style=\"font-size:18px;line-height:1\">+</span>Add transaction</button>",
-      "css": ".ds-btn-accent{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border:0;border-radius:6px;background:#ffffff;color:#0a0a0a;font-family:'Hanken Grotesk',system-ui,sans-serif;font-size:13px;font-weight:700;line-height:1;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 2px 0 #8a8a8a,0 10px 16px -10px rgba(0,0,0,.55);transition:background-color 150ms ease,box-shadow 150ms ease,transform 150ms ease}.ds-btn-accent:hover{background:#e5e5e3}.ds-btn-accent:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 #8a8a8a}.ds-btn-accent:focus-visible{outline:2px solid #ffffff;outline-offset:2px}"
+      "css": ".ds-btn-accent{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border:0;border-radius:6px;background:#ffffff;color:#0a0a0a;font-family:'Hanken Grotesk',system-ui,sans-serif;font-size:13px;font-weight:700;line-height:1;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 2px 0 #8a8a8a,0 10px 16px -10px rgba(0,0,0,.55);transition:background-color 150ms ease,box-shadow 150ms ease,transform 150ms ease}.ds-btn-accent:hover{background:#e5e5e5}.ds-btn-accent:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 #8a8a8a}.ds-btn-accent:focus-visible{outline:2px solid #ffffff;outline-offset:2px}"
     },
     {
       "name": "Secondary Button",
@@ -689,6 +614,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "dfa72d504a59713b3b831be4d235af3e1bdd839befd0d417d1b936df3cb0b4b1"
+    "digest": "5f1ee05ee240a29351a17bf9ced17f404d91eb8f7f7b9eb7e62a014e4e7b2886"
   }
 }

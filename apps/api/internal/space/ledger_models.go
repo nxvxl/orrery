@@ -178,13 +178,31 @@ type NetWorthSummary struct {
 }
 
 type OverviewResponse struct {
-	SpaceID            uuid.UUID         `json:"space_id"`
-	Summary            MonthSummary      `json:"summary"`
-	NetWorth           NetWorthSummary   `json:"net_worth"`
-	AssetAllocation    []AssetAllocation `json:"asset_allocation"`
-	Assets             []AssetSummary    `json:"assets"`
-	RecentTransactions []Transaction     `json:"recent_transactions"`
-	HasAccounts        bool              `json:"has_accounts"`
-	HasTransactions    bool              `json:"has_transactions"`
-	HasAssets          bool              `json:"has_assets"`
+	SpaceID            uuid.UUID              `json:"space_id"`
+	Summary            MonthSummary           `json:"summary"`
+	NetWorth           NetWorthSummary        `json:"net_worth"`
+	DailyFlow          []DailyFlowEntry       `json:"daily_flow"`
+	ExpenseByCategory  []ExpenseCategoryTotal `json:"expense_by_category"`
+	AssetAllocation    []AssetAllocation      `json:"asset_allocation"`
+	Assets             []AssetSummary         `json:"assets"`
+	RecentTransactions []Transaction          `json:"recent_transactions"`
+	HasAccounts        bool                   `json:"has_accounts"`
+	HasTransactions    bool                   `json:"has_transactions"`
+	HasAssets          bool                   `json:"has_assets"`
+}
+
+// DailyFlowEntry is one calendar day's income and expense totals for the
+// selected month. Every day of the month is present, zero-filled.
+type DailyFlowEntry struct {
+	Date         string `json:"date"`
+	IncomeMinor  int64  `json:"income_minor"`
+	ExpenseMinor int64  `json:"expense_minor"`
+}
+
+// ExpenseCategoryTotal is one category's contribution to the selected month's
+// expenses, including archived categories that still have transactions.
+type ExpenseCategoryTotal struct {
+	CategoryID   uuid.UUID `json:"category_id"`
+	CategoryName string    `json:"category_name"`
+	AmountMinor  int64     `json:"amount_minor"`
 }

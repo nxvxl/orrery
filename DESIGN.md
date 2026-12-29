@@ -11,11 +11,6 @@ colors:
   paper-muted: "#e5e5e3"
   line: "#d6d6d3"
   line-strong: "#7c7c78"
-  carbon-950: "#0a0a0a"
-  carbon-900: "#171717"
-  carbon-800: "#262626"
-  carbon-700: "#404040"
-  carbon-600: "#525252"
   signal: "#ffffff"
   income: "#1c6b4a"
   income-fill: "#278a60"
@@ -78,16 +73,16 @@ spacing:
   xl: "24px"
 components:
   button-primary:
-    backgroundColor: "{colors.carbon-900}"
+    backgroundColor: "#171717"
     textColor: "{colors.signal}"
     rounded: "{rounded.control}"
     padding: "0 16px"
     height: "40px"
   button-primary-hover:
-    backgroundColor: "{colors.carbon-800}"
+    backgroundColor: "#262626"
   button-accent:
     backgroundColor: "{colors.signal}"
-    textColor: "{colors.carbon-950}"
+    textColor: "#0a0a0a"
     rounded: "{rounded.control}"
     padding: "0 16px"
     height: "40px"
@@ -111,13 +106,13 @@ components:
     rounded: "{rounded.panel}"
     padding: "20px"
   panel-dark:
-    backgroundColor: "{colors.carbon-900}"
+    backgroundColor: "#171717"
     textColor: "{colors.signal}"
     rounded: "{rounded.panel}"
     padding: "24px"
   nav-active:
     backgroundColor: "{colors.signal}"
-    textColor: "{colors.carbon-950}"
+    textColor: "#0a0a0a"
     rounded: "{rounded.control}"
     padding: "6px 10px"
     height: "36px"
@@ -146,7 +141,7 @@ The system extends semantic tokens in `apps/web/src/styles/index.css`, the data 
 Two layers share the page: an achromatic chrome and a semantic ledger-ink palette. Carbon and paper carry all navigation, menus, dialogs, forms, and actions. Hue appears only where data is reported — amounts, glyphs, chart fills, legend markers, and category labels. Every colored signal also carries a sign, label, icon, or position, so color never carries meaning alone. All data text inks are at least 4.5:1 on white paper and on their own tint; chart fills are at least 3:1 against their tinted track or white paper.
 
 ### Primary
-- **Carbon / Black fields** (`#0a0a0a`, `#171717`, `#262626`, `#404040`, `#525252`): Sidebar (`neutral-950`), mobile header and bottom bar, space switcher, More sheet, statement panels, primary buttons, and dialog headers. Pure white `#ffffff` is the text on these fields.
+- **Carbon / Black fields** (Tailwind `neutral-950` `#0a0a0a`, `neutral-900` `#171717`, `neutral-800` `#262626`, `neutral-700` `#404040`, `neutral-600` `#525252`): Sidebar (`bg-neutral-950`), mobile header and bottom bar, space switcher, More sheet, statement panels, primary buttons, and dialog headers. Pure white `#ffffff` is the text on these fields. The chrome ramp comes from Tailwind's built-in `neutral` scale, used directly as utilities rather than mirrored as CSS custom properties in `index.css`; the ink, paper, and data tokens live in `index.css` and `apps/web/src/mockup/catalog.ts`.
 - **Signal** (`#ffffff` on carbon, `#101010` ink on paper): Solid Add transaction block in the sidebar, active navigation block and mobile tab, and active selection in segmented controls. The signal is reserved for actions and current location; it never encodes data and never becomes a chart color.
 
 ### Secondary — data inks

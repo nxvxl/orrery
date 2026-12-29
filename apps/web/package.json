@@ -16,10 +16,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@orrery/api-client": "*",
     "@tanstack/react-query": "^5.109.0",
     "lucide-react": "^1.96.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-router": "^7.18.8"
   },
   "devDependencies": {

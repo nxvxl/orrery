@@ -25,11 +25,8 @@ jobs:
       - run: go build -o /tmp/orrery-api ./cmd/api
 
   web:
-    name: Web (React PWA)
+    name: Web + shared client (Node workspaces)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/web
     steps:
       - uses: actions/checkout@v5
 
@@ -37,9 +34,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - run: npm ci
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+      - run: npm run api-client:typecheck
+      - run: npm run api-client:test
+      - run: npm run web:lint
+      - run: npm run web:test
+      - run: npm run web:build
+      - run: npm run mobile:typecheck
+      - run: npm run mobile:export:check

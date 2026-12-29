@@ -1,0 +1,35 @@
+appId: com.orrery.mobile
+env:
+  TEST_USERNAME: demo_user
+  TEST_PASSWORD: "correct horse battery"
+  TEST_SERVER_URL: http://localhost:8080
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "server-settings-button"
+- tapOn:
+    id: "server-url-input"
+- eraseText
+- inputText: ${TEST_SERVER_URL}
+- tapOn: "Save and connect"
+- tapOn:
+    id: "sign-in-username"
+- inputText: ${TEST_USERNAME}
+- tapOn:
+    id: "sign-in-password"
+- inputText: ${TEST_PASSWORD}
+- tapOn:
+    id: "sign-in-submit"
+- assertVisible: "Overview"
+- tapOn:
+    id: "floating-add-button"
+- assertVisible: "Add transaction"
+- tapOn: "Close"
+- tapOn: "Open More"
+- assertVisible: "More"
+- tapOn: "Categories"
+- assertVisible: "Categories"
+- tapOn: "Back"
+- tapOn: "Space settings & sharing"
+- assertVisible: "Space settings & sharing"
