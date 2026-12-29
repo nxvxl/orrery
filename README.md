@@ -1,0 +1,190 @@
+# Orrery
+
+Orrery is a personal and shared finance app for tracking income, expenses,
+accounts, and asset purchases inside one or more **spaces** — a personal or
+shared set of books named for the mechanical model of the solar system. It is
+backed by a Go API and an installable React PWA, and a future React Native
+client has a reserved home in this monorepo.
+
+> **Status:** MVP backend and live React PWA are implemented end to end:
+> username/password auth, spaces and sharing, accounts, categories,
+> transactions/transfers, assets at cost, and overview. Product direction is
+> captured in the [PRD](docs/PRD.md) and [SRS](docs/SRS.md); the Expo mobile
+> client is the next milestone.
+
+## Repository layout
+
+```text
+orrery/
+├── apps/
+│   ├── api/               # Go HTTP API (chi + pgx/PostgreSQL)
+│   │   ├── cmd/api/       # Application entrypoint
+│   │   ├── cmd/migrate/   # Embedded SQL migration CLI (golang-migrate)
+│   │   ├── internal/      # config, database, httpapi
+│   │   └── migrations/    # SQL migrations (identity, spaces, ledger)
+│   ├── web/               # React + Vite + TypeScript PWA
+│   │   ├── public/        # Icons and static assets
+│   │   └── src/
+│   │       ├── app/       # Router, providers, navigation, metadata
+│   │       ├── components/# Layout and reusable UI
+│   │       ├── features/  # overview, transactions, accounts, assets, settings
+│   │       ├── lib/       # API client and small utilities
+│   │       └── styles/    # Tailwind v4 theme and base styles
+│   └── mobile/            # Reserved for the future React Native app
+├── packages/              # Reserved for code shared by web and mobile
+├── docs/                  # Product and engineering documentation
+│   ├── PRD.md             # Product requirements
+│   ├── SRS.md             # Software requirements specification
+│   ├── DATABASE.md        # Schema, ERD, constraints, and indexes
+│   ├── ADR/               # Architecture decision records
+│   └── architecture.md    # System boundaries and conventions
+├── compose.yaml           # Local PostgreSQL
+├── Makefile               # Common developer commands
+└── .github/workflows/     # CI
+```
+
+## Tech stack
+
+| Area | Choice |
+| --- | --- |
+| Backend | Go 1.25+, chi, pgx, PostgreSQL 17 |
+| Frontend | React 19, Vite, TypeScript, React Router, TanStack Query, Tailwind CSS v4 |
+| PWA | vite-plugin-pwa (Workbox), web app manifest, generated icons |
+| Future mobile | React Native (Expo), scaffolded after the API contract settles |
+
+## Quick start
+
+Prerequisites: Go 1.26+, Node.js 22.12+, npm, and Podman or Docker (for the
+local PostgreSQL container). `make db-up` prefers `podman` when available; pass
+`ENGINE=docker` to force Docker.
+
+```bash
+# 1. Create local env files from the examples and install web dependencies
+make setup
+
+# 2. Start PostgreSQL
+make db-up
+
+# 3. Run the API (terminal 1)
+make api
+
+# 4. Run the web app (terminal 2)
+make web
+```
+
+- Web app: <http://localhost:5173>
+- API health: <http://localhost:8080/api/v1/health>
+- API readiness: <http://localhost:8080/api/v1/ready>
+
+The Vite dev server proxies `/api` to `http://localhost:8080`, so the web app
+does not need CORS in development. The API still allows the configured origin
+`http://localhost:5173` for direct calls.
+
+## Common commands
+
+Run `make help` to list everything. The most used targets are:
+
+| Command | What it does |
+| --- | --- |
+| `make setup` | Create missing env files and install web dependencies |
+| `make db-up` / `make db-down` | Start or stop local PostgreSQL with Podman or Docker |
+| `make db-migrate` / `make db-rollback` | Apply pending migrations or roll back the latest one (development) |
+| `make api` | Apply pending migrations, then run the Go API with `apps/api/.env` loaded |
+| `make web` | Run the Vite dev server |
+| `make test` | Run Go and web tests |
+| `make lint` | Run `go vet` and ESLint |
+| `make build` | Build `apps/api/bin/api` and `apps/web/dist` |
+
+To try the production PWA build locally:
+
+```bash
+make build
+cd apps/web && npm run preview   # http://localhost:4173
+```
+
+The service worker is only registered in production builds; use preview (or a
+deployment) to test installability and offline shell caching.
+
+## What exists today
+
+- **Go API**: structured logging, request IDs, panic recovery, configurable
+  CORS, graceful shutdown, PostgreSQL connection pool, embedded migrations,
+  `GET /api/v1/health` (liveness) and `GET /api/v1/ready` (database readiness).
+- **Authentication (M1)**: username/password registration (creates the default
+  Personal space and seeded categories), sign-in, rotating refresh sessions with
+  reuse detection, sign-out, Argon2id password hashing, password change, profile
+  get/update, per-process auth rate limiting, and web cookie / mobile body
+  token flows (ADR-0013).
+- **Spaces**: member-scoped listing and retrieval, additional space creation
+  with seeded categories, owner-only settings updates, default-space onboarding
+  (currency + timezone), base-currency lock once accounts/assets exist, and
+  owner-only cascade deletion.
+- **Sharing**: member listing, owner-only username invitations with 7-day expiry
+  and in-app inbox, accept/decline/revoke, role changes, member removal, leave
+  space, and atomic ownership transfer (editor-only target).
+- **Core ledger**: accounts (derived balances, archive/delete rules), category
+  management (seeded defaults, custom create/rename/archive/delete with atomic
+  transaction reassignment), and income/expense/transfer transactions
+  (source/target account rules, date/currency validation, idempotent creation,
+  filtering, note search, keyset pagination, archived-reference retention).
+- **Assets and overview**: asset purchases at cost with optional funding account
+  (debits/credits reflected in derived balances), totals and seven-class
+  allocation, plus a per-space overview with monthly income/expenses/net
+  savings/savings rate, net worth, asset summaries, recent transactions, and
+  empty-state flags.
+- **React PWA**: live routes wired to the real API inside the desktop sidebar /
+  mobile bottom-nav shell from the mockup design — `/login`, `/register`,
+  `/onboarding`, `/` (overview with net worth, monthly summary, recent
+  transactions, asset allocation, and sidebar space switcher), `/accounts`
+  (add/edit/archive/unarchive/delete), `/categories`, `/transactions` (filters,
+  edit, delete), `/assets` (purchase lots, funding accounts, allocation),
+  `/spaces` (create/delete spaces, members, roles, invitations, inbox,
+  ownership transfer, leave), and `/account` (display name, password change).
+  The synthetic `MockupProvider` is no longer mounted; mockup files remain only
+  as design reference and shared brand/format/UI helpers under `src/mockup/`.
+  Includes manifest, icons, tests, ESLint, and strict TypeScript.
+- **Database**: initial PostgreSQL schema and ERD in
+  [docs/DATABASE.md](docs/DATABASE.md), with identity, spaces, membership,
+  invitations, accounts, categories, transactions, asset purchases, idempotency,
+  and a derived account-balances view in `apps/api/migrations/`.
+- **Monorepo tooling**: Makefile with Podman/Docker PostgreSQL targets, Compose
+  file for PostgreSQL, editor config, ignore rules, and GitHub Actions CI.
+
+## Next steps
+
+The foundation is intentionally feature-light. The next milestones are:
+
+1. **Database foundation (done)** — schema and SQL migrations for users,
+   sessions, spaces, memberships, invitations, accounts, categories,
+   transactions, and asset purchases are in `apps/api/migrations` and
+   [docs/DATABASE.md](docs/DATABASE.md), applied through `cmd/migrate`
+   (golang-migrate, ADR-0012).
+2. **Authentication and identity (done)** — username/password register/sign-in,
+   sessions, refresh rotation, sign-out, password change, and profile.
+3. **Spaces and onboarding (done)** — list/create/read/update/delete spaces,
+   default-space onboarding, base-currency lock, timezone/currency validation,
+   and seeded default categories.
+4. **Sharing (done)** — in-app username invitations, inbox accept/decline,
+   revoke, member list/role changes/removal, leave space, and ownership
+   transfer.
+5. **Core ledger (done)** — accounts with derived balances, category
+   management (defaults plus create/rename/archive/delete custom categories
+   with transaction reassignment), and income/expense/transfer transactions
+   with source/target accounts, idempotency, filters, and cursor pagination.
+6. **Assets and overview (done)** — asset purchases at cost with optional
+   funding account, totals/allocation, net worth, and monthly overview.
+7. **Web features (done)** — real API client covering all backend endpoints,
+   `AuthProvider`, and live pages for auth, onboarding, overview, accounts,
+   categories, transactions/transfers, assets, spaces & sharing (members,
+   invitations, inbox, ownership transfer), and account settings. `/live/*`
+   aliases remain for the same pages; the synthetic mockup is no longer routed.
+8. **Mobile client (next)** — scaffold the Expo app in `apps/mobile` and
+   extract a shared API client into `packages/`.
+
+## Documentation
+
+- [PRD](docs/PRD.md) — product goals, users, space scope, requirements, and release plan.
+- [SRS](docs/SRS.md) — testable system requirements, data rules, and quality targets.
+- [Database](docs/DATABASE.md) — schema, ERD, constraints, indexes, and migration files.
+- [ADR index](docs/ADR/README.md) — architecture decisions and the template for new ones.
+- [Architecture](docs/architecture.md) — system boundaries, conventions, and local setup.
