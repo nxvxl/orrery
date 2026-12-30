@@ -34,7 +34,7 @@ with a connection test, a reset-to-default action, and persistence across
 launches. Switching servers clears local session tokens and returns to sign-in,
 so the same build can connect to any hosted backend.
 
-## What is in the Phase 1 scaffold
+## What is implemented (Phases 1–5)
 
 - Expo Router with `(auth)` sign-in/register, onboarding, tab shell
   (`overview`, `activity`, `accounts`, `assets`, `more`), and a space-switcher
@@ -43,8 +43,9 @@ so the same build can connect to any hosted backend.
   `@orrery/api-client` in mobile mode (`X-Client-Type: mobile`).
 - Private Ledger theme tokens and bundled Hanken Grotesk / Spectral fonts.
 - Live Overview screen: net worth with orrery dial, month summary with month
-  navigation, recent activity, asset allocation at purchase cost, empty/error/
-  loading states, and pull-to-refresh.
+  navigation, interactive daily cash-flow and expense-category charts
+  (square-root bar scaling, tap-to-inspect, empty states), recent activity,
+  asset allocation at purchase cost, error/loading states, and pull-to-refresh.
 - **Transactions (Phase 2)**: month navigation, cash-flow summary, note search,
   type chips, account/category filters, cursor-paginated list grouped by day,
   transaction detail, and create/edit/delete for income, expense, and transfer
@@ -79,6 +80,17 @@ so the same build can connect to any hosted backend.
   and headers, 1024px store icons/adaptive/splash assets, EAS development/
   preview/production profiles (`eas.json`), and Maestro smoke flow
   (`.maestro/`). See [`docs/MOBILE_RELEASE.md`](../../docs/MOBILE_RELEASE.md).
+
+## Android APK from CI
+
+The `Android APK` GitHub Action (`.github/workflows/android-apk.yml`) builds a
+sideloadable release APK on pushes that touch the mobile app or client package,
+and can also be run manually from the Actions tab (**Run workflow**). It runs
+`expo prebuild` and `./gradlew assembleRelease`, then uploads the result as the
+`orrery-android-<version>` artifact (30-day retention). The APK is signed with
+the generated debug keystore, suitable for local testing and internal beta
+sideloads, not for Play Store submission. Set an optional repository variable
+`EXPO_PUBLIC_API_BASE_URL` to bake in a default backend server origin.
 
 ## Planning and mockup
 

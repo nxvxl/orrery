@@ -6,13 +6,15 @@ shared set of books named for the mechanical model of the solar system. It is
 backed by a Go API, an installable React PWA, and a React Native (Expo) mobile
 client in the same monorepo.
 
-> **Status:** MVP backend and live React PWA are implemented end to end:
-> username/password auth, spaces and sharing, accounts, categories,
-> transactions/transfers, assets at cost, and overview. The OpenAPI 3.1
-> contract, shared API client, and Expo mobile scaffold (auth, onboarding,
-> session, tab shell, live overview) are in place. Product direction is captured
-> in the [PRD](docs/PRD.md) and [SRS](docs/SRS.md); mobile ledger screens are the
-> next milestone.
+> **Status:** MVP backend, live React PWA, and Expo mobile client are implemented
+> end to end: username/password auth, spaces and sharing, accounts, categories,
+> transactions/transfers, assets at cost, and overview with cash-flow charts.
+> The mobile client covers auth, onboarding, session, tab shell, overview charts,
+> the full ledger (accounts, categories, transactions, assets), spaces/sharing,
+> and account settings, with Phase 5 hardening in place. Internal beta is next;
+> public store launch is gated by M6 privacy controls (account deletion and
+> export). Product direction is captured in the [PRD](docs/PRD.md) and
+> [SRS](docs/SRS.md).
 
 ## Repository layout
 
@@ -147,11 +149,12 @@ deployment) to test installability and offline shell caching.
 - **Assets and overview**: asset purchases at cost with optional funding account
   (debits/credits reflected in derived balances), totals and seven-class
   allocation, plus a per-space overview with monthly income/expenses/net
-  savings/savings rate, net worth, asset summaries, recent transactions, and
-  empty-state flags.
+  savings/savings rate, daily cash-flow series, expense-by-category totals, net
+  worth, asset summaries, recent transactions, and empty-state flags.
 - **React PWA**: live routes wired to the real API inside the desktop sidebar /
   mobile bottom-nav shell from the mockup design — `/login`, `/register`,
-  `/onboarding`, `/` (overview with net worth, monthly summary, recent
+  `/onboarding`, `/` (overview with net worth, monthly summary, daily
+  cash-flow and expense-category charts with square-root scaling, recent
   transactions, asset allocation, and sidebar space switcher), `/accounts`
   (add/edit/archive/unarchive/delete), `/categories`, `/transactions` (filters,
   edit, delete), `/assets` (purchase lots, funding accounts, allocation),
@@ -172,7 +175,8 @@ deployment) to test installability and offline shell caching.
 - **Mobile client**: Expo Router app in `apps/mobile` with Hanken Grotesk and
   Spectral, Private Ledger tokens, SecureStore-backed mobile auth, sign-in,
   register, onboarding, space switcher, custom tab shell, live Overview
-  (net worth, month summary, recent activity, asset allocation), full
+  (net worth, month summary, daily cash-flow and expense-category charts,
+  recent activity, asset allocation), full
   transactions (list, filters, search, pagination, detail, create/edit/delete
   for income/expense/transfer), accounts (list, create/edit, archive/delete),
   categories (create/rename/archive/delete with reassignment), assets
@@ -215,15 +219,13 @@ The foundation is intentionally feature-light. The next milestones are:
    aliases remain for the same pages; the synthetic mockup is no longer routed.
 8. **Mobile client (in progress)** — plan in
    [docs/MOBILE_PLAN.md](docs/MOBILE_PLAN.md) and interactive UI mockup in
-   [apps/mobile/mockup/index.html](apps/mobile/mockup/index.html). Phase 0
-   (OpenAPI contract, shared client, workspaces, ADR-0014) and Phase 1
-   scaffold (Expo Router, auth/session, onboarding, tab shell, live Overview)
-   and core Phase 2 (transactions list/detail/create/edit/delete, filters,
-   accounts create/edit/archive/delete, categories with reassignment, and
-   assets at purchase cost) and Phase 4 (spaces, sharing, invitations, account
-   settings, role-aware UI) are done. Phase 5 hardening is in place (offline
-   banner, accessibility labels, EAS profiles, store assets, Maestro smoke
-   flow, release checklist); internal beta is next, while public store launch
+   [apps/mobile/mockup/index.html](apps/mobile/mockup/index.html). Phases 0–5
+   are implemented: OpenAPI contract, shared client, workspaces, ADR-0014,
+   Expo Router/auth/session/onboarding/tab shell, live Overview with charts,
+   transactions, accounts, categories, assets at purchase cost, spaces and
+   sharing, account settings, role-aware UI, and hardening (offline banner,
+   accessibility labels, EAS profiles, store assets, Maestro smoke flow,
+   release checklist). Internal beta is next, while public store launch
    remains gated by M6 privacy controls (account deletion and export).
 
 ## Documentation
