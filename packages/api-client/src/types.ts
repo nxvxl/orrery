@@ -134,6 +134,7 @@ export type Account = {
   type: AccountType
   opening_balance_minor: number
   current_balance_minor: number
+  transaction_count: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -160,6 +161,7 @@ export type Category = {
   name: string
   kind: CategoryKind
   is_default: boolean
+  transaction_count: number
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -196,6 +198,14 @@ export type TransactionFilters = {
   q?: string
   limit?: number
   cursor?: string
+}
+
+/** Totals over every transaction matching a filter. */
+export type TransactionSummary = {
+  count: number
+  income_minor: number
+  expense_minor: number
+  first_date: string | null
 }
 
 export type TransactionListResponse = {

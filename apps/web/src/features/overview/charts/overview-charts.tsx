@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { CalendarDays, ChartPie } from 'lucide-react'
 import type { DailyFlowEntry, ExpenseCategoryTotal } from '@orrery/api-client'
-import { formatDate, formatMoney, formatPercent, formatSignedMoney, monthLabel } from '@/mockup/format'
+import { formatDate, formatMoney, formatPercent, formatSignedMoney, monthLabel } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import {
   axisTicks,

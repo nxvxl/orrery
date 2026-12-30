@@ -54,9 +54,11 @@ export default function ActivityScreen() {
   const spaceId = activeSpace?.id
   const currency = activeSpace?.base_currency ?? 'USD'
   const canEdit = activeSpace?.role !== 'viewer'
-  const currentMonth = useMemo(currentMonthKey, [])
+  const currentMonth = currentMonthKey(activeSpace?.timezone)
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
+  const month = selectedMonth ?? currentMonth
+  const setMonth = (update: (value: string) => string) => setSelectedMonth(update(month))
 
-  const [month, setMonth] = useState(currentMonth)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [accountFilter, setAccountFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')

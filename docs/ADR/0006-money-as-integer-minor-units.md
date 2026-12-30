@@ -31,9 +31,12 @@ validate the core product.
 - Each space has **one base currency** in the MVP. All accounts,
   transactions, transfers, asset purchases, and reports in that space use
   it; reports never combine amounts across spaces.
-- Minor-unit exponents follow ISO 4217 (for example, 2 for USD, 0 for JPY, 3 for
-  KWD). Parsing user input and formatting for display live at the edges, with
-  currency-aware helpers.
+- Minor-unit exponents come from one fixed table shared by every client
+  (`packages/api-client/src/money.ts`): 2 for USD, 0 for JPY, 3 for KWD. The
+  table follows CLDR, which differs from ISO 4217 for some currencies (IDR and
+  HUF have 0 here, 2 in ISO 4217). It is not read from `Intl` at run time,
+  because engines disagree. Changing an entry requires migrating stored amounts.
+  Parsing user input and formatting for display live at the edges.
 - Amounts on income/expense/transfer records are positive; direction is carried
   by the record type and account role. Account balances may be negative
   (notably credit card debt).

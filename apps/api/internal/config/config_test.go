@@ -21,8 +21,8 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("load() error = %v", err)
 	}
 
-	if cfg.Env != "development" {
-		t.Errorf("Env = %q, want development", cfg.Env)
+	if cfg.Env != "production" {
+		t.Errorf("Env = %q, want production", cfg.Env)
 	}
 	if cfg.Port != 8080 {
 		t.Errorf("Port = %d, want 8080", cfg.Port)
@@ -30,8 +30,8 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Addr() != ":8080" {
 		t.Errorf("Addr() = %q, want :8080", cfg.Addr())
 	}
-	if !cfg.IsDevelopment() {
-		t.Error("IsDevelopment() = false, want true")
+	if cfg.IsDevelopment() {
+		t.Error("IsDevelopment() = true, want false")
 	}
 	if cfg.LogLevel != slog.LevelInfo {
 		t.Errorf("LogLevel = %v, want info", cfg.LogLevel)
@@ -76,6 +76,7 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		{name: "missing database url", env: map[string]string{}},
 		{name: "non numeric port", env: map[string]string{"DATABASE_URL": "postgres://example", "PORT": "abc"}},
 		{name: "port out of range", env: map[string]string{"DATABASE_URL": "postgres://example", "PORT": "70000"}},
+		{name: "invalid trusted proxy", env: map[string]string{"DATABASE_URL": "postgres://example", "TRUSTED_PROXIES": "proxy.local"}},
 		{name: "invalid log level", env: map[string]string{"DATABASE_URL": "postgres://example", "LOG_LEVEL": "verbose"}},
 	}
 

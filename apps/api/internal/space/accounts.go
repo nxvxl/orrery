@@ -35,9 +35,7 @@ func (s *Service) ListAccounts(ctx context.Context, callerID, spaceID uuid.UUID,
 	}
 
 	rows, err := s.pool.Query(ctx,
-		`SELECT account_id, space_id, name, type, opening_balance_minor, current_balance_minor,
-		        archived_at, created_at, updated_at
-		 FROM account_balances
+		accountSelect+`
 		 WHERE space_id = $1 AND ($2 OR archived_at IS NULL)
 		 ORDER BY (archived_at IS NOT NULL), lower(name), created_at, account_id`,
 		spaceID, includeArchived,
@@ -287,7 +285,11 @@ func (s *Service) DeleteAccount(ctx context.Context, callerID, spaceID, accountI
 
 const accountSelect = `
 SELECT account_id, space_id, name, type, opening_balance_minor, current_balance_minor,
-       archived_at, created_at, updated_at
+       archived_at, created_at, updated_at,
+       (SELECT count(*) FROM transactions t
+         WHERE t.space_id = account_balances.space_id
+           AND (t.source_account_id = account_balances.account_id
+             OR t.target_account_id = account_balances.account_id))
 FROM account_balances`
 
 func getAccountTx(ctx context.Context, tx pgx.Tx, spaceID, accountID uuid.UUID) (Account, error) {
@@ -309,7 +311,7 @@ func scanAccount(row rowScanner) (Account, error) {
 	if err := row.Scan(
 		&account.ID, &account.SpaceID, &account.Name, &account.Type,
 		&account.OpeningBalanceMinor, &account.CurrentBalanceMinor,
-		&archivedAt, &account.CreatedAt, &account.UpdatedAt,
+		&archivedAt, &account.CreatedAt, &account.UpdatedAt, &account.TransactionCount,
 	); err != nil {
 		return Account{}, err
 	}

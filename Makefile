@@ -12,8 +12,9 @@ POSTGRES_USER ?= orrery
 POSTGRES_PASSWORD ?= orrery
 POSTGRES_DB ?= orrery
 POSTGRES_PORT ?= 5432
+TEST_DB_PORT ?= 55432
 
-.PHONY: help setup db-up db-down db-migrate db-rollback api web mobile build test lint clean
+.PHONY: help setup db-up db-down db-migrate db-rollback api seed web mobile build test test-db lint clean
 
 help: ## List available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(firstword $(MAKEFILE_LIST)) \
@@ -61,7 +62,11 @@ db-rollback: ## Roll back the latest database migration (development only)
 
 api: db-migrate ## Run the Go API (applies pending migrations first)
 	@set -a; if [ -f apps/api/.env ]; then source apps/api/.env; fi; set +a; \
-		cd apps/api && go run ./cmd/api
+		cd apps/api && APP_ENV=$${APP_ENV:-development} go run ./cmd/api
+
+seed: db-migrate ## Create a demo user with sample data (development only)
+	@set -a; if [ -f apps/api/.env ]; then source apps/api/.env; fi; set +a; \
+		cd apps/api && APP_ENV=$${APP_ENV:-development} go run ./cmd/seed
 
 web: ## Run the web app
 	npm run web:dev
@@ -78,6 +83,17 @@ test: ## Run backend, shared client, and frontend tests
 	cd apps/api && go test ./...
 	npm run api-client:test
 	npm run web:test
+
+test-db: ## Run database integration tests in a throwaway Postgres container
+	@$(ENGINE) run -d --rm --name orrery-test-db -e POSTGRES_HOST_AUTH_METHOD=trust \
+		-p 127.0.0.1:$(TEST_DB_PORT):5432 $(DB_IMAGE) >/dev/null
+	@trap '$(ENGINE) stop orrery-test-db >/dev/null' EXIT; \
+		for i in $$(seq 1 30); do \
+			$(ENGINE) exec orrery-test-db pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; \
+			sleep 1; \
+		done; \
+		cd apps/api && TEST_DATABASE_URL="host=127.0.0.1 port=$(TEST_DB_PORT) user=postgres dbname=postgres sslmode=disable" \
+			go test -count=1 ./...
 
 lint: ## Run Go vet, shared client typecheck, and frontend lint
 	cd apps/api && go vet ./...

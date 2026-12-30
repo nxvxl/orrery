@@ -94,13 +94,14 @@ func cors(allowedOrigins []string, logger *slog.Logger) func(http.Handler) http.
 					originAllowed = true
 				} else if _, ok := allowed[origin]; ok {
 					w.Header().Set("Access-Control-Allow-Origin", origin)
+					w.Header().Set("Access-Control-Allow-Credentials", "true")
 					w.Header().Add("Vary", "Origin")
 					originAllowed = true
 				}
 
 				if originAllowed {
 					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-					w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+					w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key, X-Client-Type")
 					w.Header().Set("Access-Control-Max-Age", "600")
 				}
 			}

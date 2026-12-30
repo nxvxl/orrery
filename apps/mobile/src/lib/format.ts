@@ -1,14 +1,13 @@
-const digitsCache = new Map<string, number>()
+import { currencyDigits } from '@orrery/api-client'
 
-export function currencyDigits(currency: string): number {
-  const cached = digitsCache.get(currency)
-  if (cached !== undefined) return cached
-  const digits =
-    new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2
-  digitsCache.set(currency, digits)
-  return digits
-}
+export {
+  currencyDigits,
+  currentMonthKey,
+  formatAmountInput,
+  monthRange,
+  parseAmount,
+  todayInTimeZone,
+} from '@orrery/api-client'
 
 export function formatMoney(minor: number, currency: string): string {
   const digits = currencyDigits(currency)
@@ -64,11 +63,6 @@ const MONTHS = [
   'December',
 ]
 
-export function currentMonthKey(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
 export function monthLabel(monthKey: string): string {
   const [year, month] = monthKey.split('-')
   const index = Number(month) - 1
@@ -95,85 +89,4 @@ export function formatDayHeading(iso: string): string {
   const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(date)
   const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date)
   return `${weekday} · ${month} ${date.getDate()}`
-}
-
-export function todayInTimeZone(timeZone?: string | null): string {
-  const now = new Date()
-  if (timeZone) {
-    try {
-      const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).formatToParts(now)
-      const year = parts.find((part) => part.type === 'year')?.value
-      const month = parts.find((part) => part.type === 'month')?.value
-      const day = parts.find((part) => part.type === 'day')?.value
-      if (year && month && day) return `${year}-${month}-${day}`
-    } catch {
-      // Fall back to the device date below.
-    }
-  }
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
-
-export function monthRange(monthKey: string): { from: string; to: string } {
-  const [yearText, monthText] = monthKey.split('-')
-  const year = Number(yearText)
-  const month = Number(monthText)
-  if (!year || !month || month < 1 || month > 12) {
-    return { from: `${monthKey}-01`, to: `${monthKey}-01` }
-  }
-  const lastDay = new Date(year, month, 0).getDate()
-  return {
-    from: `${yearText}-${String(month).padStart(2, '0')}-01`,
-    to: `${yearText}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
-  }
-}
-
-export function formatAmountInput(minor: number, currency: string): string {
-  const digits = currencyDigits(currency)
-  return (minor / 10 ** digits).toFixed(digits)
-}
-
-export function parseAmount(
-  raw: string,
-  currency: string,
-  options: { allowNegative?: boolean; allowZero?: boolean } = {},
-): { ok: true; minor: number } | { ok: false; error: string } {
-  const cleaned = raw.trim().replace(/,/g, '').replace(/\s+/g, '')
-  if (!cleaned) return { ok: false, error: 'Enter an amount.' }
-
-  const digits = currencyDigits(currency)
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(cleaned)
-  if (!match) {
-    return { ok: false, error: 'Use digits only, like 1250 or 1250.50.' }
-  }
-
-  const negative = match[1] === '-'
-  if (negative && !options.allowNegative) {
-    return { ok: false, error: 'Amount must be greater than zero.' }
-  }
-
-  const whole = match[2]
-  const fraction = match[3] ?? ''
-  if (fraction.length > digits) {
-    return {
-      ok: false,
-      error:
-        digits === 0
-          ? `${currency} amounts don't use decimal places.`
-          : `${currency} amounts can have at most ${digits} decimal places.`,
-    }
-  }
-
-  const padded = digits === 0 ? '' : fraction.padEnd(digits, '0')
-  const minor = Number(whole + padded)
-  if (!Number.isSafeInteger(minor)) return { ok: false, error: 'That amount is too large to record.' }
-  if (minor === 0 && !options.allowZero) {
-    return { ok: false, error: 'Amount must be greater than zero.' }
-  }
-
-  return { ok: true, minor: negative ? -minor : minor }
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 )
 
@@ -36,6 +37,7 @@ type handlers struct {
 	limiter        *attemptLimiter
 	cookieSecure   bool
 	allowedOrigins []string
+	trustedProxies []netip.Prefix
 }
 
 func (h *handlers) health(w http.ResponseWriter, _ *http.Request) {

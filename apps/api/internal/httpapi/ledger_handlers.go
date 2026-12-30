@@ -35,6 +35,7 @@ type LedgerService interface {
 	UpdateTransaction(ctx context.Context, callerID, spaceID, transactionID uuid.UUID, input space.TransactionInput) (space.Transaction, error)
 	DeleteTransaction(ctx context.Context, callerID, spaceID, transactionID uuid.UUID) error
 	ListTransactions(ctx context.Context, callerID, spaceID uuid.UUID, filter space.ListTransactionsFilter) (space.TransactionListResponse, error)
+	SummarizeTransactions(ctx context.Context, callerID, spaceID uuid.UUID, filter space.ListTransactionsFilter) (space.TransactionSummary, error)
 
 	ListAssets(ctx context.Context, callerID, spaceID uuid.UUID) (space.AssetListResponse, error)
 	GetAsset(ctx context.Context, callerID, spaceID, assetID uuid.UUID) (space.Asset, error)
@@ -449,18 +450,35 @@ func (h *handlers) deleteTransaction(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *handlers) listTransactions(w http.ResponseWriter, r *http.Request) {
-	user, spaceID, ok := h.ledgerScope(w, r, "list_transactions")
+func (h *handlers) summarizeTransactions(w http.ResponseWriter, r *http.Request) {
+	user, spaceID, ok := h.ledgerScope(w, r, "summarize_transactions")
 	if !ok {
 		return
 	}
+	filter, ok := h.transactionFilter(w, r, "summarize_transactions", false)
+	if !ok {
+		return
+	}
+	summary, err := h.ledger.SummarizeTransactions(r.Context(), user.ID, spaceID, filter)
+	if err != nil {
+		h.writeSpaceError(w, "summarize_transactions", err)
+		return
+	}
+	writeJSON(w, h.logger, http.StatusOK, summary)
+}
+
+// transactionFilter reads the query filters. limit and cursor are only read
+// when paged, so unpaged endpoints ignore them.
+func (h *handlers) transactionFilter(w http.ResponseWriter, r *http.Request, operation string, paged bool) (space.ListTransactionsFilter, bool) {
 	query := r.URL.Query()
 	filter := space.ListTransactionsFilter{
-		Type:   query.Get("type"),
-		From:   query.Get("from"),
-		To:     query.Get("to"),
-		Query:  query.Get("q"),
-		Cursor: query.Get("cursor"),
+		Type:  query.Get("type"),
+		From:  query.Get("from"),
+		To:    query.Get("to"),
+		Query: query.Get("q"),
+	}
+	if paged {
+		filter.Cursor = query.Get("cursor")
 	}
 
 	var fields []validate.FieldError
@@ -474,7 +492,7 @@ func (h *handlers) listTransactions(w http.ResponseWriter, r *http.Request) {
 	} else {
 		filter.Category = categoryID
 	}
-	if rawLimit := strings.TrimSpace(query.Get("limit")); rawLimit != "" {
+	if rawLimit := strings.TrimSpace(query.Get("limit")); paged && rawLimit != "" {
 		limit, err := strconv.Atoi(rawLimit)
 		if err != nil || limit < 1 {
 			fields = append(fields, validate.FieldError{Field: "limit", Code: "invalid_limit", Message: "limit must be an integer between 1 and 100"})
@@ -483,7 +501,20 @@ func (h *handlers) listTransactions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(fields) > 0 {
-		h.writeSpaceError(w, "list_transactions", validate.New(fields...))
+		h.writeSpaceError(w, operation, validate.New(fields...))
+		return space.ListTransactionsFilter{}, false
+	}
+
+	return filter, true
+}
+
+func (h *handlers) listTransactions(w http.ResponseWriter, r *http.Request) {
+	user, spaceID, ok := h.ledgerScope(w, r, "list_transactions")
+	if !ok {
+		return
+	}
+	filter, ok := h.transactionFilter(w, r, "list_transactions", true)
+	if !ok {
 		return
 	}
 

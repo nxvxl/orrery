@@ -290,61 +290,14 @@ func (s *Service) ListTransactions(ctx context.Context, callerID, spaceID uuid.U
 		limit = 100
 	}
 
-	var fields []validate.FieldError
-	transactionType := strings.ToLower(strings.TrimSpace(filter.Type))
-	if transactionType != "" {
-		if _, ok := transactionTypes[transactionType]; !ok {
-			fields = append(fields, validate.FieldError{Field: "type", Code: "invalid_type", Message: "type must be income, expense, or transfer"})
-		}
+	where, args, cursor, err := transactionConditions(spaceID, filter)
+	if err != nil {
+		return TransactionListResponse{}, err
 	}
-	from, fromErr := validateFilterDate(filter.From)
-	if fromErr != nil {
-		fields = append(fields, *fromErr)
-	}
-	to, toErr := validateFilterDate(filter.To)
-	if toErr != nil {
-		fields = append(fields, *toErr)
-	}
-	if from != "" && to != "" && from > to {
-		fields = append(fields, validate.FieldError{Field: "from", Code: "invalid_range", Message: "from must not be after to"})
-	}
-	var cursor *transactionCursor
-	if filter.Cursor != "" {
-		decoded, err := decodeTransactionCursor(filter.Cursor)
-		if err != nil {
-			fields = append(fields, validate.FieldError{Field: "cursor", Code: "invalid_cursor", Message: "cursor is invalid"})
-		} else {
-			cursor = decoded
-		}
-	}
-	if len(fields) > 0 {
-		return TransactionListResponse{}, validate.New(fields...)
-	}
-
-	query := transactionSelect + ` WHERE space_id = $1`
-	args := []any{spaceID}
+	query := transactionSelect + where
 	addArg := func(value any) string {
 		args = append(args, value)
 		return fmt.Sprintf("$%d", len(args))
-	}
-	if transactionType != "" {
-		query += ` AND type = ` + addArg(transactionType)
-	}
-	if filter.AccountID != nil {
-		placeholder := addArg(*filter.AccountID)
-		query += ` AND (source_account_id = ` + placeholder + ` OR target_account_id = ` + placeholder + `)`
-	}
-	if filter.Category != nil {
-		query += ` AND category_id = ` + addArg(*filter.Category)
-	}
-	if from != "" {
-		query += ` AND date >= ` + addArg(from) + `::date`
-	}
-	if to != "" {
-		query += ` AND date <= ` + addArg(to) + `::date`
-	}
-	if search := strings.TrimSpace(filter.Query); search != "" {
-		query += ` AND note ILIKE ` + addArg(escapeLikePattern(search)) + ` ESCAPE E'\\'`
 	}
 	if cursor != nil {
 		datePh := addArg(cursor.Date)
@@ -382,6 +335,91 @@ func (s *Service) ListTransactions(ctx context.Context, callerID, spaceID uuid.U
 		nextCursor = &encoded
 	}
 	return TransactionListResponse{Transactions: transactions, NextCursor: nextCursor}, nil
+}
+
+// SummarizeTransactions totals the transactions matching filter. Paging fields
+// are ignored. Any member may read.
+func (s *Service) SummarizeTransactions(ctx context.Context, callerID, spaceID uuid.UUID, filter ListTransactionsFilter) (TransactionSummary, error) {
+	if _, err := s.callerRole(ctx, spaceID, callerID); err != nil {
+		return TransactionSummary{}, err
+	}
+	filter.Cursor = ""
+	where, args, _, err := transactionConditions(spaceID, filter)
+	if err != nil {
+		return TransactionSummary{}, err
+	}
+	var summary TransactionSummary
+	if err := s.pool.QueryRow(ctx,
+		`SELECT count(*),
+		        COALESCE(SUM(amount_minor) FILTER (WHERE type = 'income'), 0)::bigint,
+		        COALESCE(SUM(amount_minor) FILTER (WHERE type = 'expense'), 0)::bigint,
+		        MIN(date)::text
+		 FROM transactions`+where, args...,
+	).Scan(&summary.Count, &summary.IncomeMinor, &summary.ExpenseMinor, &summary.FirstDate); err != nil {
+		return TransactionSummary{}, fmt.Errorf("summarize transactions: %w", err)
+	}
+	return summary, nil
+}
+
+// transactionConditions validates filter and builds its WHERE clause.
+func transactionConditions(spaceID uuid.UUID, filter ListTransactionsFilter) (string, []any, *transactionCursor, error) {
+	var fields []validate.FieldError
+	transactionType := strings.ToLower(strings.TrimSpace(filter.Type))
+	if transactionType != "" {
+		if _, ok := transactionTypes[transactionType]; !ok {
+			fields = append(fields, validate.FieldError{Field: "type", Code: "invalid_type", Message: "type must be income, expense, or transfer"})
+		}
+	}
+	from, fromErr := validateFilterDate(filter.From)
+	if fromErr != nil {
+		fields = append(fields, *fromErr)
+	}
+	to, toErr := validateFilterDate(filter.To)
+	if toErr != nil {
+		fields = append(fields, *toErr)
+	}
+	if from != "" && to != "" && from > to {
+		fields = append(fields, validate.FieldError{Field: "from", Code: "invalid_range", Message: "from must not be after to"})
+	}
+	var cursor *transactionCursor
+	if filter.Cursor != "" {
+		decoded, err := decodeTransactionCursor(filter.Cursor)
+		if err != nil {
+			fields = append(fields, validate.FieldError{Field: "cursor", Code: "invalid_cursor", Message: "cursor is invalid"})
+		} else {
+			cursor = decoded
+		}
+	}
+	if len(fields) > 0 {
+		return "", nil, nil, validate.New(fields...)
+	}
+
+	query := ` WHERE space_id = $1`
+	args := []any{spaceID}
+	addArg := func(value any) string {
+		args = append(args, value)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	if transactionType != "" {
+		query += ` AND type = ` + addArg(transactionType)
+	}
+	if filter.AccountID != nil {
+		placeholder := addArg(*filter.AccountID)
+		query += ` AND (source_account_id = ` + placeholder + ` OR target_account_id = ` + placeholder + `)`
+	}
+	if filter.Category != nil {
+		query += ` AND category_id = ` + addArg(*filter.Category)
+	}
+	if from != "" {
+		query += ` AND date >= ` + addArg(from) + `::date`
+	}
+	if to != "" {
+		query += ` AND date <= ` + addArg(to) + `::date`
+	}
+	if search := strings.TrimSpace(filter.Query); search != "" {
+		query += ` AND note ILIKE ` + addArg(escapeLikePattern(search)) + ` ESCAPE E'\\'`
+	}
+	return query, args, cursor, nil
 }
 
 const transactionSelect = `

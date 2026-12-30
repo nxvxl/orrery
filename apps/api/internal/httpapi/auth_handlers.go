@@ -7,6 +7,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -21,8 +22,10 @@ const (
 	refreshCookieName = "orrery_refresh"
 	refreshCookiePath = "/api/v1/auth"
 
-	signInLimit          = 10
-	signInWindow         = 15 * time.Minute
+	signInLimit  = 10
+	signInWindow = 15 * time.Minute
+	// Caps failed sign-ins from one address across all usernames.
+	signInIPLimit        = 50
 	registerLimit        = 20
 	registerWindow       = time.Hour
 	passwordChangeLimit  = 5
@@ -50,7 +53,7 @@ func userFromContext(ctx context.Context) (auth.User, bool) {
 }
 
 func (h *handlers) register(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
+	ip := h.clientIP(r)
 	if allowed, retryAfter := h.limiter.Allow("register:"+ip, registerLimit, registerWindow); !allowed {
 		writeRateLimited(w, h.logger, retryAfter)
 		return
@@ -88,21 +91,32 @@ func (h *handlers) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := signInKey(req.Username, clientIP(r))
-	if blocked, retryAfter := h.limiter.Blocked(key, signInLimit, signInWindow); blocked {
+	// Reserve the attempt before checking the password so that parallel
+	// requests cannot all pass the limit check.
+	ip := h.clientIP(r)
+	key, ipKey := signInKey(req.Username, ip), "signin-ip:"+ip
+	if allowed, retryAfter := h.limiter.Allow(ipKey, signInIPLimit, signInWindow); !allowed {
+		writeRateLimited(w, h.logger, retryAfter)
+		return
+	}
+	if allowed, retryAfter := h.limiter.Allow(key, signInLimit, signInWindow); !allowed {
+		h.limiter.Release(ipKey)
 		writeRateLimited(w, h.logger, retryAfter)
 		return
 	}
 
 	session, err := h.auth.SignIn(r.Context(), req.Username, req.Password)
 	if err != nil {
-		if errors.Is(err, auth.ErrInvalidCredentials) {
-			h.limiter.Record(key, signInWindow)
+		// Only wrong credentials count against the limits.
+		if !errors.Is(err, auth.ErrInvalidCredentials) {
+			h.limiter.Release(key)
+			h.limiter.Release(ipKey)
 		}
 		h.writeAuthError(w, "login", err)
 		return
 	}
 
+	h.limiter.Release(ipKey)
 	h.limiter.Reset(key)
 	h.writeSession(w, r, http.StatusOK, session)
 }
@@ -193,12 +207,7 @@ func (h *handlers) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := passwordChangeKey(user.ID, clientIP(r))
-	if blocked, retryAfter := h.limiter.Blocked(key, passwordChangeLimit, passwordChangeWindow); blocked {
-		writeRateLimited(w, h.logger, retryAfter)
-		return
-	}
-
+	key := passwordChangeKey(user.ID, h.clientIP(r))
 	var req struct {
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`
@@ -208,9 +217,14 @@ func (h *handlers) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if allowed, retryAfter := h.limiter.Allow(key, passwordChangeLimit, passwordChangeWindow); !allowed {
+		writeRateLimited(w, h.logger, retryAfter)
+		return
+	}
+
 	if err := h.auth.ChangePassword(r.Context(), user.ID, req.CurrentPassword, req.NewPassword); err != nil {
-		if errors.Is(err, auth.ErrInvalidCredentials) {
-			h.limiter.Record(key, passwordChangeWindow)
+		if !errors.Is(err, auth.ErrInvalidCredentials) {
+			h.limiter.Release(key)
 		}
 		h.writeAuthError(w, "change_password", err)
 		return
@@ -391,15 +405,46 @@ func bearerToken(header string) (string, bool) {
 	return parts[1], true
 }
 
-func clientIP(r *http.Request) string {
+// clientIP returns the address used for rate limiting. X-Forwarded-For is only
+// read when the direct peer is a trusted proxy, and then from the right, so a
+// client cannot choose its own address.
+func (h *handlers) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil && host != "" {
+	if err != nil || host == "" {
+		host = r.RemoteAddr
+	}
+	if host == "" {
+		return "unknown"
+	}
+	if !h.isTrustedProxy(host) {
 		return host
 	}
-	if r.RemoteAddr != "" {
-		return r.RemoteAddr
+
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		addr, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			break
+		}
+		host = addr.Unmap().String()
+		if !h.isTrustedProxy(host) {
+			break
+		}
 	}
-	return "unknown"
+	return host
+}
+
+func (h *handlers) isTrustedProxy(host string) bool {
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	for _, prefix := range h.trustedProxies {
+		if prefix.Contains(addr.Unmap()) {
+			return true
+		}
+	}
+	return false
 }
 
 func signInKey(username, ip string) string {

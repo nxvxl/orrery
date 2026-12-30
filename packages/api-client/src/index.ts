@@ -2,6 +2,9 @@ export { ApiClient, createApiClient } from './client'
 export type { ApiClientOptions, ClientType, FetchLike } from './client'
 export { ApiError, parseApiError } from './errors'
 export type { FieldError } from './errors'
+export { currentMonthKey, monthRange, todayInTimeZone } from './dates'
+export { newIdempotencyKey } from './idempotency'
+export { currencyDigits, formatAmountInput, parseAmount } from './money'
 export type {
   Account,
   AccountInput,
@@ -37,6 +40,7 @@ export type {
   TransactionFilters,
   TransactionInput,
   TransactionListResponse,
+  TransactionSummary,
   TransactionType,
   UpdateCategoryInput,
   UpdateSpaceInput,

@@ -53,6 +53,7 @@ export type {
   TransactionFilters,
   TransactionInput,
   TransactionListResponse,
+  TransactionSummary,
   TransactionType,
   UpdateCategoryInput,
   UpdateSpaceInput,
@@ -202,6 +203,10 @@ export function getTransaction(spaceId: string, transactionId: string) {
 
 export function listTransactions(spaceId: string, filters: TransactionFilters = {}) {
   return client.listTransactions(spaceId, filters)
+}
+
+export function getTransactionSummary(spaceId: string, filters: TransactionFilters = {}) {
+  return client.getTransactionSummary(spaceId, filters)
 }
 
 export function createTransaction(spaceId: string, input: TransactionInput, idempotencyKey?: string) {

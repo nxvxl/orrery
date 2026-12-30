@@ -20,26 +20,8 @@ func newAttemptLimiter() *attemptLimiter {
 	}
 }
 
-// Blocked reports whether key has reached limit within window. It does not
-// record an attempt.
-func (l *attemptLimiter) Blocked(key string, limit int, window time.Duration) (bool, time.Duration) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	now := l.now()
-	recent := l.pruneLocked(key, now, window)
-	if len(recent) < limit {
-		return false, 0
-	}
-	retryAfter := recent[0].Add(window).Sub(now)
-	if retryAfter < time.Second {
-		retryAfter = time.Second
-	}
-	return true, retryAfter
-}
-
-// Allow checks the limit and records an attempt when allowed. It is used for
-// registration, where every attempt counts.
+// Allow checks the limit and records an attempt in one step when allowed, so
+// concurrent requests cannot exceed it.
 func (l *attemptLimiter) Allow(key string, limit int, window time.Duration) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -57,14 +39,18 @@ func (l *attemptLimiter) Allow(key string, limit int, window time.Duration) (boo
 	return true, 0
 }
 
-// Record records a failed attempt (for example, a bad password).
-func (l *attemptLimiter) Record(key string, window time.Duration) {
+// Release gives back the most recent attempt for key, for requests that should
+// not count against the limit after all.
+func (l *attemptLimiter) Release(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	now := l.now()
-	recent := l.pruneLocked(key, now, window)
-	l.events[key] = append(recent, now)
+	events := l.events[key]
+	if len(events) <= 1 {
+		delete(l.events, key)
+		return
+	}
+	l.events[key] = events[:len(events)-1]
 }
 
 // Reset clears a key after a successful attempt.

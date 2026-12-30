@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronDown, Trash2 } from 'lucide-react-native'
 import {
   ApiError,
+  newIdempotencyKey,
   type TransactionInput,
   type TransactionType,
 } from '@orrery/api-client'
@@ -61,9 +62,7 @@ export function TransactionEditor({ transactionId }: { transactionId?: string })
   const [deleting, setDeleting] = useState(false)
   const [picker, setPicker] = useState<PickerKind>(null)
   const initialized = useRef(false)
-  const idempotencyKey = useRef(
-    `txn-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-  )
+  const idempotencyKey = useRef(newIdempotencyKey())
 
   const accountsQuery = useQuery({
     queryKey: ['accounts', spaceId],

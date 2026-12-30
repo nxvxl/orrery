@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { ArrowRight, Globe2, WalletCards } from 'lucide-react'
-import { BrandMarkArt } from '@/mockup/components/glyphs'
+import { BrandMarkArt } from '@/components/ui/glyphs'
 import { ApiError, listSpaces, updateSpace, type Space } from '@/lib/api'
 import { useAuth } from './use-auth'
 

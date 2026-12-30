@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -163,6 +164,12 @@ func TestCORSPreflight(t *testing.T) {
 		}
 		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
 			t.Errorf("Access-Control-Allow-Origin = %q, want http://localhost:5173", got)
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+			t.Errorf("Access-Control-Allow-Credentials = %q, want true", got)
+		}
+		if got := rec.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "Idempotency-Key") {
+			t.Errorf("Access-Control-Allow-Headers = %q, want Idempotency-Key", got)
 		}
 	})
 

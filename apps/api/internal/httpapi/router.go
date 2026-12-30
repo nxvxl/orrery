@@ -3,6 +3,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"net/netip"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -18,6 +19,7 @@ type Dependencies struct {
 	Spaces         SpaceService
 	Ledger         LedgerService
 	CookieSecure   bool
+	TrustedProxies []netip.Prefix
 }
 
 // NewRouter wires middleware and routes for the API.
@@ -49,6 +51,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		limiter:        newAttemptLimiter(),
 		cookieSecure:   deps.CookieSecure,
 		allowedOrigins: deps.AllowedOrigins,
+		trustedProxies: deps.TrustedProxies,
 	}
 
 	router.Route("/api/v1", func(r chi.Router) {
@@ -104,6 +107,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			r.Delete("/spaces/{spaceID}/categories/{categoryID}", handlers.deleteCategory)
 
 			r.Get("/spaces/{spaceID}/transactions", handlers.listTransactions)
+			r.Get("/spaces/{spaceID}/transaction-summary", handlers.summarizeTransactions)
 			r.Post("/spaces/{spaceID}/transactions", handlers.createTransaction)
 			r.Get("/spaces/{spaceID}/transactions/{transactionID}", handlers.getTransaction)
 			r.Put("/spaces/{spaceID}/transactions/{transactionID}", handlers.updateTransaction)

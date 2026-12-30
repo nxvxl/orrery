@@ -70,6 +70,7 @@ func run() error {
 			Spaces:         spaceService,
 			Ledger:         spaceService,
 			CookieSecure:   !cfg.IsDevelopment(),
+			TrustedProxies: cfg.TrustedProxies,
 		}),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,

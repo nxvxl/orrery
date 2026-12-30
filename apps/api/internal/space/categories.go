@@ -14,6 +14,10 @@ import (
 	"github.com/nxvxl/orrery/apps/api/internal/validate"
 )
 
+const categoryColumns = `id, space_id, name, kind, is_default, archived_at, created_at, updated_at,
+	(SELECT count(*) FROM transactions t
+	  WHERE t.space_id = categories.space_id AND t.category_id = categories.id)`
+
 // ListCategories returns active categories by default, or all categories when
 // includeArchived is true. Any member may read.
 func (s *Service) ListCategories(ctx context.Context, callerID, spaceID uuid.UUID, includeArchived bool) ([]Category, error) {
@@ -22,7 +26,7 @@ func (s *Service) ListCategories(ctx context.Context, callerID, spaceID uuid.UUI
 	}
 
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, space_id, name, kind, is_default, archived_at, created_at, updated_at
+		`SELECT `+categoryColumns+`
 		 FROM categories
 		 WHERE space_id = $1 AND ($2 OR archived_at IS NULL)
 		 ORDER BY CASE kind WHEN 'income' THEN 0 ELSE 1 END,
@@ -75,7 +79,7 @@ func (s *Service) CreateCategory(ctx context.Context, callerID, spaceID uuid.UUI
 	category, err := scanCategory(tx.QueryRow(ctx,
 		`INSERT INTO categories (space_id, name, kind, is_default)
 		 VALUES ($1, $2, $3, false)
-		 RETURNING id, space_id, name, kind, is_default, archived_at, created_at, updated_at`,
+		 RETURNING `+categoryColumns,
 		spaceID, name, kind,
 	))
 	if err != nil {
@@ -148,7 +152,7 @@ func (s *Service) UpdateCategory(ctx context.Context, callerID, spaceID, categor
 	category, err := scanCategory(tx.QueryRow(ctx,
 		`UPDATE categories SET name = $3
 		 WHERE id = $1 AND space_id = $2
-		 RETURNING id, space_id, name, kind, is_default, archived_at, created_at, updated_at`,
+		 RETURNING `+categoryColumns,
 		categoryID, spaceID, nextName,
 	))
 	if err != nil {
@@ -296,7 +300,7 @@ func (s *Service) DeleteCategory(ctx context.Context, callerID, spaceID, categor
 
 func getCategoryTx(ctx context.Context, tx pgx.Tx, spaceID, categoryID uuid.UUID) (Category, error) {
 	category, err := scanCategory(tx.QueryRow(ctx,
-		`SELECT id, space_id, name, kind, is_default, archived_at, created_at, updated_at
+		`SELECT `+categoryColumns+`
 		 FROM categories WHERE id = $1 AND space_id = $2`,
 		categoryID, spaceID,
 	))
@@ -316,7 +320,7 @@ func scanCategory(row rowScanner) (Category, error) {
 	)
 	if err := row.Scan(
 		&category.ID, &category.SpaceID, &category.Name, &category.Kind, &category.IsDefault,
-		&archivedAt, &category.CreatedAt, &category.UpdatedAt,
+		&archivedAt, &category.CreatedAt, &category.UpdatedAt, &category.TransactionCount,
 	); err != nil {
 		return Category{}, err
 	}

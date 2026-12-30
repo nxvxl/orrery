@@ -37,18 +37,17 @@ at `http://localhost:8080`.
 ```text
 public/                 favicon, generated PWA icons, apple-touch-icon
 src/
-  app/                  router, providers, navigation, metadata, 404 page
+  app/                  router, providers, shell navigation, 404 page
   components/
-    layout/             app shell, sidebar, mobile header, mobile nav
-    ui/                 brand mark, empty state
+    layout/             page header
+    ui/                 buttons, fields, dialogs, glyphs, error banner
   features/
-    auth/               AuthProvider/useAuth, live shell (sidebar + mobile nav),
-                        workspace context, and all live pages
-    overview/           early placeholder components (not routed)
-    settings/           API connection details (not routed)
-    system/             health query hook and API status badge
-  lib/                  API client (memory access token, cookie refresh, typed calls) and utilities
-  mockup/               Design-reference screens + shared brand/format/UI primitives (screens not routed)
+    account/ accounts/ assets/ categories/ overview/ spaces/ transactions/
+                        one folder per area: its page and its dialogs
+    auth/               AuthProvider/useAuth, sign-in, register, onboarding
+    shell/              desktop sidebar, mobile header, bottom nav, More sheet
+    workspace/          active space state and shared query hooks
+  lib/                  API client, formatting, display catalog, utilities
   styles/               Tailwind theme tokens and base styles
 ```
 
@@ -61,10 +60,8 @@ src/
   transactions, assets, members/invitations).
 - `src/features/auth` contains `AuthProvider` (session bootstrap via
   `POST /auth/refresh`, sign-in/register/out, display-name update, session
-  expiry; clears the TanStack Query cache on identity changes), `LiveShell`
-  (desktop sidebar, mobile header + bottom nav + More sheet, live space
-  switcher), `LiveWorkspaceProvider` (shared spaces/active space state), and
-  all live pages:
+  expiry; clears the TanStack Query cache on identity changes). The routed
+  pages are:
   - `/login`, `/register` — username/password auth
   - `/onboarding` — base currency + timezone for an incomplete default space
   - `/` — overview: net worth, monthly summary, recent transactions, asset
@@ -81,10 +78,7 @@ src/
     invitations (invite/revoke), invitation inbox (accept/decline), ownership
     transfer, leave space
   - `/account` — profile display name, password change (signs out all sessions)
-- `/live/*` aliases render the same live pages. The synthetic mockup screens
-  are no longer routed; their shell layout, brand mark, UI primitives, and
-  formatting helpers are reused as shared design components, so
-  `MockupProvider` is no longer mounted.
+- `/live/*` aliases render the same pages.
 
 ## PWA notes
 

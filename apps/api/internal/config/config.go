@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -12,7 +13,8 @@ import (
 const (
 	defaultPort          = 8080
 	defaultAllowedOrigin = "http://localhost:5173"
-	defaultEnvironment   = "development"
+	defaultEnvironment   = "production"
+	developmentEnv       = "development"
 )
 
 // Config holds the runtime configuration for the API process.
@@ -22,6 +24,8 @@ type Config struct {
 	DatabaseURL    string
 	AllowedOrigins []string
 	LogLevel       slog.Level
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed.
+	TrustedProxies []netip.Prefix
 }
 
 // Load reads configuration from the process environment.
@@ -63,7 +67,24 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		cfg.LogLevel = level
 	}
 
+	if raw, ok := lookup("TRUSTED_PROXIES"); ok {
+		for _, value := range splitList(raw) {
+			prefix, err := parsePrefix(value)
+			if err != nil {
+				return Config{}, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP address or CIDR", value)
+			}
+			cfg.TrustedProxies = append(cfg.TrustedProxies, prefix)
+		}
+	}
+
 	return cfg, nil
+}
+
+func parsePrefix(value string) (netip.Prefix, error) {
+	if addr, err := netip.ParseAddr(value); err == nil {
+		return netip.PrefixFrom(addr, addr.BitLen()), nil
+	}
+	return netip.ParsePrefix(value)
 }
 
 // Addr returns the listen address for the HTTP server.
@@ -73,7 +94,7 @@ func (c Config) Addr() string {
 
 // IsDevelopment reports whether the API is running in development mode.
 func (c Config) IsDevelopment() bool {
-	return c.Env == defaultEnvironment
+	return c.Env == developmentEnv
 }
 
 func valueOrDefault(lookup func(string) (string, bool), key, fallback string) string {

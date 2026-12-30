@@ -33,6 +33,7 @@ type Account struct {
 	Type                string     `json:"type"`
 	OpeningBalanceMinor int64      `json:"opening_balance_minor"`
 	CurrentBalanceMinor int64      `json:"current_balance_minor"`
+	TransactionCount    int64      `json:"transaction_count"`
 	ArchivedAt          *time.Time `json:"archived_at"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
@@ -56,14 +57,15 @@ type UpdateAccountInput struct {
 }
 
 type Category struct {
-	ID         uuid.UUID  `json:"id"`
-	SpaceID    uuid.UUID  `json:"space_id"`
-	Name       string     `json:"name"`
-	Kind       string     `json:"kind"`
-	IsDefault  bool       `json:"is_default"`
-	ArchivedAt *time.Time `json:"archived_at"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
+	ID               uuid.UUID  `json:"id"`
+	SpaceID          uuid.UUID  `json:"space_id"`
+	Name             string     `json:"name"`
+	Kind             string     `json:"kind"`
+	IsDefault        bool       `json:"is_default"`
+	TransactionCount int64      `json:"transaction_count"`
+	ArchivedAt       *time.Time `json:"archived_at"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
 type CategoryListResponse struct {
@@ -107,6 +109,16 @@ type TransactionInput struct {
 type TransactionListResponse struct {
 	Transactions []Transaction `json:"transactions"`
 	NextCursor   *string       `json:"next_cursor"`
+}
+
+// TransactionSummary totals every transaction matching a filter, so clients do
+// not have to download the history to count or add it up.
+type TransactionSummary struct {
+	Count        int64 `json:"count"`
+	IncomeMinor  int64 `json:"income_minor"`
+	ExpenseMinor int64 `json:"expense_minor"`
+	// FirstDate is the oldest matching date, or null when nothing matches.
+	FirstDate *string `json:"first_date"`
 }
 
 type ListTransactionsFilter struct {

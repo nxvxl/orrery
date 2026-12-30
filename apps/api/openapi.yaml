@@ -1105,6 +1105,62 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /spaces/{spaceId}/transaction-summary:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Transactions]
+      operationId: summarizeTransactions
+      summary: Count and total the transactions matching the filters
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [income, expense, transfer]
+        - name: account_id
+          in: query
+          description: Matches source or target account.
+          schema:
+            type: string
+            format: uuid
+        - name: category_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          description: Inclusive lower date bound.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Inclusive upper date bound.
+          schema:
+            type: string
+            format: date
+        - name: q
+          in: query
+          description: Case-insensitive substring of the note; trimmed and ignored when empty.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Totals for every matching transaction. Paging parameters are ignored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /spaces/{spaceId}/transactions:
     parameters:
       - $ref: '#/components/parameters/SpaceId'
@@ -2020,6 +2076,7 @@ components:
         - archived_at
         - created_at
         - updated_at
+        - transaction_count
       properties:
         id:
           type: string
@@ -2044,6 +2101,10 @@ components:
         archived_at:
           type: [string, 'null']
           format: date-time
+        transaction_count:
+          type: integer
+          format: int64
+          minimum: 0
         created_at:
           type: string
           format: date-time
@@ -2102,7 +2163,7 @@ components:
     Category:
       type: object
       additionalProperties: false
-      required: [id, space_id, name, kind, is_default, archived_at, created_at, updated_at]
+      required: [id, space_id, name, kind, is_default, archived_at, created_at, updated_at, transaction_count]
       properties:
         id:
           type: string
@@ -2121,6 +2182,10 @@ components:
         archived_at:
           type: [string, 'null']
           format: date-time
+        transaction_count:
+          type: integer
+          format: int64
+          minimum: 0
         created_at:
           type: string
           format: date-time
@@ -2212,6 +2277,23 @@ components:
         updated_at:
           type: string
           format: date-time
+    TransactionSummary:
+      type: object
+      additionalProperties: false
+      required: [count, income_minor, expense_minor, first_date]
+      properties:
+        count:
+          type: integer
+          format: int64
+        income_minor:
+          type: integer
+          format: int64
+        expense_minor:
+          type: integer
+          format: int64
+        first_date:
+          type: [string, 'null']
+          format: date
     TransactionListResponse:
       type: object
       additionalProperties: false

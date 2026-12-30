@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useQuery } from '@tanstack/react-query'
@@ -69,8 +69,10 @@ function TxGlyph({ type }: { type: Transaction['type'] }) {
 export default function OverviewScreen() {
   const router = useRouter()
   const { activeSpace } = useSession()
-  const [month, setMonth] = useState(currentMonthKey)
-  const currentMonth = useMemo(currentMonthKey, [])
+  const currentMonth = currentMonthKey(activeSpace?.timezone)
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
+  const month = selectedMonth ?? currentMonth
+  const setMonth = (update: (value: string) => string) => setSelectedMonth(update(month))
   const spaceId = activeSpace?.id
   const currency = activeSpace?.base_currency ?? 'USD'
   const canEdit = activeSpace?.role !== 'viewer'

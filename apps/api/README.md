@@ -25,10 +25,11 @@ go run ./cmd/api
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `APP_ENV` | `development` | Free-form environment name |
+| `APP_ENV` | `production` | Only `development` turns off the `Secure` cookie flag (`make api` sets it) |
 | `PORT` | `8080` | HTTP listen port |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` |
 | `DATABASE_URL` | — (required) | PostgreSQL connection string |
+| `TRUSTED_PROXIES` | empty | Comma-separated proxy IPs or CIDRs whose `X-Forwarded-For` is used for rate limiting; set it behind a reverse proxy |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated origins for CORS and cookie-flow CSRF checks; `*` is allowed for CORS but never treated as a CSRF-trusted origin |
 
 ## Endpoints
@@ -201,4 +202,11 @@ docker build -t orrery-api --build-arg VERSION=0.1.0 .
 docker run --rm -p 8080:8080 \
   -e DATABASE_URL='postgres://orrery:orrery@host.docker.internal:5432/orrery?sslmode=disable' \
   orrery-api
+```
+
+The container image also ships the migration tool. Run it before each
+deployment, with the same database settings as the API:
+
+```bash
+docker run --rm --entrypoint /migrate -e DATABASE_URL <image> up
 ```

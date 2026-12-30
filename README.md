@@ -32,7 +32,7 @@ orrery/
 │   │   └── src/
 │   │       ├── app/       # Router, providers, navigation, metadata
 │   │       ├── components/# Layout and reusable UI
-│   │       ├── features/  # overview, transactions, accounts, assets, settings
+│   │       ├── features/  # one folder per feature (auth, overview, transactions, …)
 │   │       ├── lib/       # API client and small utilities
 │   │       └── styles/    # Tailwind v4 theme and base styles
 │   └── mobile/            # Expo + React Native + TypeScript client
@@ -108,11 +108,16 @@ Run `make help` to list everything. The most used targets are:
 | `make db-up` / `make db-down` | Start or stop local PostgreSQL with Podman or Docker |
 | `make db-migrate` / `make db-rollback` | Apply pending migrations or roll back the latest one (development) |
 | `make api` | Apply pending migrations, then run the Go API with `apps/api/.env` loaded |
+| `make seed` | Create a `demo` user with six months of sample data (development only) |
 | `make web` | Run the Vite dev server |
 | `make mobile` | Run the Expo mobile dev server |
 | `make test` | Run Go, shared client, and web tests |
+| `make test-db` | Run database integration tests in a throwaway Postgres container |
 | `make lint` | Run `go vet`, shared client/mobile typecheck, and ESLint |
 | `make build` | Build `apps/api/bin/api` and `apps/web/dist` |
+
+`make seed` prints a generated password once. Set `SEED_USERNAME` or
+`SEED_PASSWORD` to choose your own; an existing user is never changed.
 
 To try the production PWA build locally:
 
@@ -160,8 +165,6 @@ deployment) to test installability and offline shell caching.
   edit, delete), `/assets` (purchase lots, funding accounts, allocation),
   `/spaces` (create/delete spaces, members, roles, invitations, inbox,
   ownership transfer, leave), and `/account` (display name, password change).
-  The synthetic `MockupProvider` is no longer mounted; mockup files remain only
-  as design reference and shared brand/format/UI helpers under `src/mockup/`.
   Includes manifest, icons, tests, ESLint, and strict TypeScript.
 - **Database**: initial PostgreSQL schema and ERD in
   [docs/DATABASE.md](docs/DATABASE.md), with identity, spaces, membership,

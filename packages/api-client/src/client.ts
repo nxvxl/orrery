@@ -25,6 +25,7 @@ import type {
   TransactionFilters,
   TransactionInput,
   TransactionListResponse,
+  TransactionSummary,
   UpdateCategoryInput,
   UpdateSpaceInput,
   User,
@@ -56,6 +57,15 @@ function jsonRequest(method: string, body: unknown): RequestInit {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }
+}
+
+function filterQuery(filters: TransactionFilters): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== '' && value !== undefined && value !== null) params.set(key, String(value))
+  }
+  const query = params.toString()
+  return query ? `?${query}` : ''
 }
 
 function isAuthPath(path: string): boolean {
@@ -437,13 +447,14 @@ export class ApiClient {
     spaceId: string,
     filters: TransactionFilters = {},
   ): Promise<TransactionListResponse> {
-    const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(filters)) {
-      if (value !== '' && value !== undefined && value !== null) params.set(key, String(value))
-    }
-    const query = params.toString()
     return this.apiRequest<TransactionListResponse>(
-      `/spaces/${spaceId}/transactions${query ? `?${query}` : ''}`,
+      `/spaces/${spaceId}/transactions${filterQuery(filters)}`,
+    )
+  }
+
+  getTransactionSummary(spaceId: string, filters: TransactionFilters = {}): Promise<TransactionSummary> {
+    return this.apiRequest<TransactionSummary>(
+      `/spaces/${spaceId}/transaction-summary${filterQuery(filters)}`,
     )
   }
 
