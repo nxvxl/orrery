@@ -50,4 +50,6 @@ ENV APP_ENV=production
 EXPOSE 8080
 
 USER nonroot:nonroot
-ENTRYPOINT ["/api"]
+# Use CMD rather than ENTRYPOINT so Fly's release_command can replace it with
+# `/migrate up` while normal runs still start the API.
+CMD ["/api"]

@@ -39,7 +39,9 @@ The recommended personal setup is:
 
 `fly deploy` builds the root [`Dockerfile`](../Dockerfile), which builds the web
 PWA, embeds it into the Go binary, and runs `release_command = "/migrate up"`
-before switching traffic to the new release.
+before switching traffic to the new release. The root image uses `CMD ["/api"]`
+(not `ENTRYPOINT`) so Fly can substitute `/migrate up` for the release machine
+while normal Machines start `/api`.
 
 Open `https://<your-app-name>.fly.dev`, register a user, and verify
 `https://<your-app-name>.fly.dev/api/v1/health`.
