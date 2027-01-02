@@ -1,0 +1,37 @@
+# Fly.io deployment for Orrery: one Machine serves the API and embedded PWA,
+# backed by an external Postgres (Neon free tier). See docs/DEPLOY.md.
+#
+# Replace `app` with a globally unique name, e.g. `orrery-noval`.
+
+app = "orrery"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Runs the bundled migration binary against DATABASE_URL before each release.
+  release_command = "/migrate up"
+
+[env]
+  APP_ENV = "production"
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stay within the Free plan allowance: start on demand, stop when idle.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/api/v1/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

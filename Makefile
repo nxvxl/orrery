@@ -74,10 +74,12 @@ web: ## Run the web app
 mobile: ## Run the Expo mobile dev server
 	npm run start --workspace @orrery/mobile
 
-build: ## Build production artifacts
+build: ## Build production artifacts (API with embedded web app)
+	npm run web:build
+	@find apps/api/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
+	cp -R apps/web/dist/. apps/api/internal/webui/dist/
 	cd apps/api && CGO_ENABLED=0 go build -trimpath -o bin/api ./cmd/api
 	cd apps/api && CGO_ENABLED=0 go build -trimpath -o bin/migrate ./cmd/migrate
-	npm run web:build
 
 test: ## Run backend, shared client, and frontend tests
 	cd apps/api && go test ./...
@@ -103,3 +105,4 @@ lint: ## Run Go vet, shared client typecheck, and frontend lint
 
 clean: ## Remove build artifacts
 	rm -rf apps/api/bin apps/web/dist apps/web/dev-dist
+	@find apps/api/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete

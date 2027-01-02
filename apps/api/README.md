@@ -197,6 +197,11 @@ go build -o bin/migrate ./cmd/migrate
 
 ## Docker
 
+The root `Dockerfile` builds the production image with the React PWA embedded
+and served by the API on the same origin (see [docs/DEPLOY.md](../../docs/DEPLOY.md)).
+This directory's `Dockerfile` is an API-only image for development or separate
+frontend deployments.
+
 ```bash
 docker build -t orrery-api --build-arg VERSION=0.1.0 .
 docker run --rm -p 8080:8080 \

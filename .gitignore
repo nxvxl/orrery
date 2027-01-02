@@ -10,6 +10,10 @@ apps/api/bin/
 *.out
 coverage.out
 
+# Web build copied into the Go embed directory at build time
+apps/api/internal/webui/dist/*
+!apps/api/internal/webui/dist/.gitkeep
+
 # Node / web
 node_modules/
 apps/web/dist/
@@ -31,3 +35,4 @@ apps/mobile/web-build/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+.neon

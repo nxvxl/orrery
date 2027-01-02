@@ -49,6 +49,8 @@ orrery/
 │   ├── ADR/               # Architecture decision records
 │   └── architecture.md    # System boundaries and conventions
 ├── compose.yaml           # Local PostgreSQL
+├── Dockerfile             # Bundled API + embedded web PWA image
+├── fly.toml               # Fly.io deployment config
 ├── Makefile               # Common developer commands
 └── .github/workflows/     # CI
 ```
@@ -114,7 +116,7 @@ Run `make help` to list everything. The most used targets are:
 | `make test` | Run Go, shared client, and web tests |
 | `make test-db` | Run database integration tests in a throwaway Postgres container |
 | `make lint` | Run `go vet`, shared client/mobile typecheck, and ESLint |
-| `make build` | Build `apps/api/bin/api` and `apps/web/dist` |
+| `make build` | Build `apps/web/dist` and the API binary with the web app embedded |
 
 `make seed` prints a generated password once. Set `SEED_USERNAME` or
 `SEED_PASSWORD` to choose your own; an existing user is never changed.
@@ -126,8 +128,13 @@ make build
 cd apps/web && npm run preview   # http://localhost:4173
 ```
 
-The service worker is only registered in production builds; use preview (or a
-deployment) to test installability and offline shell caching.
+`make build` also embeds the web build into `apps/api/bin/api`, so the API can
+serve the PWA from the same origin (`http://localhost:8080`). The service worker
+is only registered in production builds; use preview, the built API, or a
+deployment to test installability and offline shell caching.
+
+Deployment is documented in [docs/DEPLOY.md](docs/DEPLOY.md) (Fly.io Free +
+Neon).
 
 ## What exists today
 
@@ -239,5 +246,6 @@ The foundation is intentionally feature-light. The next milestones are:
 - [ADR index](docs/ADR/README.md) — architecture decisions and the template for new ones.
 - [Mobile plan](docs/MOBILE_PLAN.md) — mobile phases, architecture, and decisions.
 - [Mobile release checklist](docs/MOBILE_RELEASE.md) — EAS builds, store metadata, beta gates.
+- [Deployment guide](docs/DEPLOY.md) — Fly.io Free + Neon single-container deploy of the API and embedded PWA.
 - [OpenAPI contract](apps/api/openapi.yaml) — the `/api/v1` contract.
 - [Architecture](docs/architecture.md) — system boundaries, conventions, and local setup.

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -20,6 +21,9 @@ type Dependencies struct {
 	Ledger         LedgerService
 	CookieSecure   bool
 	TrustedProxies []netip.Prefix
+	// WebUI serves the bundled single-page app for non-API paths. Nil serves
+	// API routes only (development and API-only deployments).
+	WebUI http.Handler
 }
 
 // NewRouter wires middleware and routes for the API.
@@ -123,7 +127,11 @@ func NewRouter(deps Dependencies) http.Handler {
 		})
 	})
 
-	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		if deps.WebUI != nil && !isAPIPath(r.URL.Path) {
+			deps.WebUI.ServeHTTP(w, r)
+			return
+		}
 		writeError(w, logger, http.StatusNotFound, "not_found", "the requested resource does not exist")
 	})
 	router.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
@@ -131,4 +139,8 @@ func NewRouter(deps Dependencies) http.Handler {
 	})
 
 	return router
+}
+
+func isAPIPath(path string) bool {
+	return path == "/api" || strings.HasPrefix(path, "/api/")
 }

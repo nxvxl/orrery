@@ -16,6 +16,7 @@ import (
 	"github.com/nxvxl/orrery/apps/api/internal/database"
 	"github.com/nxvxl/orrery/apps/api/internal/httpapi"
 	"github.com/nxvxl/orrery/apps/api/internal/space"
+	"github.com/nxvxl/orrery/apps/api/internal/webui"
 )
 
 // version is set at build time via -ldflags "-X main.version=<version>".
@@ -59,6 +60,13 @@ func run() error {
 	authService := auth.NewService(db.Pool)
 	spaceService := space.NewService(db.Pool)
 
+	webHandler, hasWeb := webui.EmbeddedHandler()
+	if hasWeb {
+		logger.Info("serving embedded web app")
+	} else {
+		logger.Warn("no embedded web app found; serving API only")
+	}
+
 	server := &http.Server{
 		Addr: cfg.Addr(),
 		Handler: httpapi.NewRouter(httpapi.Dependencies{
@@ -71,6 +79,7 @@ func run() error {
 			Ledger:         spaceService,
 			CookieSecure:   !cfg.IsDevelopment(),
 			TrustedProxies: cfg.TrustedProxies,
+			WebUI:          webHandler,
 		}),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
