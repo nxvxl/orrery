@@ -3,7 +3,7 @@
 #
 # Replace `app` with a globally unique name, e.g. `orrery-noval`.
 
-app = "orrery"
+app = "orrery-app"
 primary_region = "sin"
 
 [build]
@@ -20,10 +20,10 @@ primary_region = "sin"
 [http_service]
   internal_port = 8080
   force_https = true
-  # Stay within the Free plan allowance: start on demand, stop when idle.
-  auto_stop_machines = "stop"
-  auto_start_machines = true
-  min_machines_running = 0
+  # One always-on 256MB Machine (~$2/month) fits inside the $5 Free plan
+  # allowance and avoids cold-start wake-up failures.
+  auto_stop_machines = "off"
+  min_machines_running = 1
 
   [[http_service.checks]]
     interval = "30s"

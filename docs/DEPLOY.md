@@ -6,8 +6,9 @@ and point at the same public origin.
 
 The recommended personal setup is:
 
-- **Fly.io Free plan** for the bundled API + web container (one Machine,
-  auto-stop when idle to stay inside the $5/month allowance).
+- **Fly.io Free plan** for the bundled API + web container (one always-on
+  256 MB Machine, roughly $2/month — comfortably inside the $5/month
+  allowance).
 - **Neon Free Postgres** for the database (1 GB storage, scale-to-zero).
 
 ## 1. Create the database (Neon)
@@ -76,9 +77,9 @@ CORS.
 - **Rollback:** `fly releases` then `fly deploy --image <previous-image>` or
   `fly releases rollback`; roll back the database only with a matching
   migration down (development/emergency only).
-- **Cold starts:** `auto_stop_machines = "stop"` stops the Machine after idle
-  to stay in the Free allowance; the first request wakes it (a few seconds,
-  plus Neon wake-up).
+- **Single Machine:** `fly scale count 1 --yes` keeps one Machine running.
+  Fly may create a second Machine for high availability on first deploy;
+  scaling down keeps usage within the Free plan allowance.
 - **Backups:** keep Neon point-in-time history enabled and take an occasional
   `pg_dump "$DATABASE_URL" > orrery-$(date +%F).sql` if you want an
   independent copy.
